@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 import pytest
+from PIL import Image
 
 from app.main import app
 from app.api import reports as reports_api
@@ -177,8 +178,8 @@ def submission_payload(draft_id: str | None) -> dict[str, Any]:
 def create_florence_draft(tmp_path: Path) -> str:
     original = tmp_path / "florence-original.jpg"
     preview = tmp_path / "florence-preview.jpg"
-    original.write_bytes(b"florence original")
-    preview.write_bytes(b"florence preview")
+    Image.new("RGB", (120, 120), "white").save(original, format="JPEG")
+    Image.new("RGB", (120, 120), "white").save(preview, format="JPEG")
     detections = [
         {"id": "det-0", "label": "plastic bottle", "name": "plastic_bottle",
          "display_name": "Plastic Bottle", "suggested_category": "Recyclable Waste",
@@ -205,6 +206,39 @@ def create_florence_draft(tmp_path: Path) -> str:
                                 "classification_summary": original_summary}},
         report=None, user_id=MEMBER_USER["id"],
     )
+
+
+def test_florence_submission_saves_marked_preview_and_original(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    configure_report_storage(monkeypatch, tmp_path)
+    draft_id = create_florence_draft(tmp_path)
+    uploaded_photo = (tmp_path / "florence-original.jpg").read_bytes()
+    payload = submission_payload(draft_id)
+    payload.update(
+        rule_version="1.0.0",
+        confirmed_items=[{"review_id": "det-0", "name": "Plastic Bottle",
+                          "material": "Plastic", "category": "Recyclable Waste"}],
+        reviewed_detections=[
+            {"id": "det-0", "source_detection_id": "det-0", "disposition": "waste",
+             "corrected_label": "Plastic Bottle", "material": "Plastic",
+             "category": "Recyclable Waste"},
+            {"id": "det-1", "source_detection_id": "det-1", "disposition": "removed",
+             "corrected_label": "tree", "material": "Unknown"},
+            {"id": "det-2", "source_detection_id": "det-2", "disposition": "attached_component",
+             "corrected_label": "Bottle Cap", "material": "Unknown",
+             "component_relation": "attached"},
+        ],
+    )
+
+    saved = report_repository.create_report(payload)
+    original = report_repository.REPORT_ASSETS_DIR / saved["id"] / "original.jpg"
+    preview = report_repository.REPORT_ASSETS_DIR / saved["id"] / "annotated.jpg"
+    assert original.read_bytes() == uploaded_photo
+    assert preview.read_bytes() != uploaded_photo
+    with Image.open(preview) as annotated:
+        assert annotated.size == (120, 120)
+        assert annotated.convert("RGB").getpixel((1, 2)) != (255, 255, 255)
 
 
 def test_florence_review_persists_raw_corrections_and_mixed_final_items(

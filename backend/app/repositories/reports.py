@@ -7,6 +7,7 @@ import hashlib
 import shutil
 import sqlite3
 import secrets
+import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping
@@ -16,6 +17,7 @@ from app.core.config import get_settings
 from app.core.reward_policy import REPORT_POINTS, SPLIT_OFFSET_REASON
 from app.services.ai.waste_rules import classify_item
 from app.services.ai.grouping_service import group_report_observations
+from app.services.ai.florence_preview import save_florence_preview
 
 
 _settings = get_settings()
@@ -1064,9 +1066,11 @@ def _migrate_legacy_report_detections(database: sqlite3.Connection) -> None:
 def _persist_draft_assets(
     draft: sqlite3.Row,
     report_id: str,
+    *,
+    annotated_source: Path | None = None,
 ) -> tuple[str, str, Path | None]:
     original_source = Path(draft["original_image_path"])
-    annotated_source = Path(draft["annotated_image_path"])
+    annotated_source = annotated_source or Path(draft["annotated_image_path"])
     if not original_source.is_file() or not annotated_source.is_file():
         raise DraftAssetError("One or more draft images are no longer available.")
 
@@ -1131,6 +1135,8 @@ def create_report(submission: Mapping[str, Any]) -> dict[str, str]:
     reference = f"SCA-{datetime.now(timezone.utc):%y%m%d}-{report_id[:6].upper()}"
     report_directory: Path | None = None
     draft_sources: tuple[Path, Path] | None = None
+    annotated_source: Path | None = None
+    rendered_preview: tempfile.TemporaryDirectory[str] | None = None
     database = _connect()
 
     try:
@@ -1171,10 +1177,19 @@ def create_report(submission: Mapping[str, Any]) -> dict[str, str]:
                 Path(draft["original_image_path"]),
                 Path(draft["annotated_image_path"]),
             )
+            annotated_source = draft_sources[1]
+            detection_payload = json.loads(draft["detection_json"])
+            if detection_payload.get("provider") == "florence2":
+                rendered_preview = tempfile.TemporaryDirectory(prefix="sisacare-preview-")
+                annotated_source = Path(rendered_preview.name) / "annotated.jpg"
+                save_florence_preview(
+                    draft_sources[1], annotated_source, detection_payload["raw_detections"],
+                )
             source_photo = draft_sources[0]
             original_image, annotated_image, report_directory = _persist_draft_assets(
                 draft,
                 report_id,
+                annotated_source=annotated_source,
             )
             detections = _deserialize_detections(draft["detection_json"])
             final_categories, ai_analysis = _deserialize_ai_analysis(
@@ -1286,7 +1301,7 @@ def create_report(submission: Mapping[str, Any]) -> dict[str, str]:
 
             image_sources = [("original", source_photo)]
             if draft_sources is not None:
-                image_sources.append(("annotated", draft_sources[1]))
+                image_sources.append(("annotated", annotated_source))
             for image_kind, image_source in image_sources:
                 if image_source is None:
                     continue
@@ -1349,6 +1364,8 @@ def create_report(submission: Mapping[str, Any]) -> dict[str, str]:
         raise
     finally:
         database.close()
+        if rendered_preview is not None:
+            rendered_preview.cleanup()
 
     if draft_sources is not None and not split_recycling_ids:
         for source in draft_sources:
