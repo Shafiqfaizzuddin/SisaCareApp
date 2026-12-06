@@ -1,0 +1,8 @@
+**
+!pyproject.toml
+!container-constraints.txt
+!app/
+!app/**
+.env
+.runtime/
+.venv/

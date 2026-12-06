@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from ipaddress import ip_address
 from typing import Any, Mapping
-from urllib.parse import urlparse
 
 import httpx
 
@@ -14,6 +12,7 @@ from app.core.config import get_settings
 from app.services.ai.object_normalization import load_object_name_mapping
 from app.services.ai.grouping_service import group_report_observations
 from app.services.ai.waste_rules import classify_item, load_rules
+from app.services.ai.visual_fallback import _local_url
 
 
 DRAFT_SCHEMA = {
@@ -163,11 +162,10 @@ def draft_confirmed_report(
     description = fixed["factual_description"]
     source = "template"
     settings = get_settings()
-    hostname = urlparse(settings.ollama_base_url).hostname
-    try:
-        local_ollama = hostname == "localhost" or (hostname is not None and ip_address(hostname).is_loopback)
-    except ValueError:
-        local_ollama = False
+    local_ollama = _local_url(
+        settings.ollama_base_url,
+        container_network=getattr(settings, "inference_container_network", False),
+    )
     if not local_ollama or not facts:
         return {"title": title, "summary": description, "waste_identified": fixed["waste_identified"],
                 "recommended_action": fixed["recommended_action"],

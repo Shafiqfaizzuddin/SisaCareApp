@@ -109,6 +109,24 @@ def test_florence_service_url_must_stay_on_loopback() -> None:
         Settings(_env_file=None, florence_service_url="http://example.com:8765")
 
 
+def test_private_compose_inference_addresses_require_explicit_mode() -> None:
+    with pytest.raises(ValidationError, match="FLORENCE_SERVICE_URL"):
+        Settings(_env_file=None, florence_service_url="http://florence:8765")
+    settings = Settings(
+        _env_file=None,
+        inference_container_network=True,
+        florence_service_url="http://florence:8765",
+        ollama_base_url="http://ollama:11434",
+    )
+    assert settings.inference_container_network is True
+    with pytest.raises(ValidationError, match="FLORENCE_SERVICE_URL"):
+        Settings(_env_file=None, inference_container_network=True,
+                 florence_service_url="http://example.com:8765")
+    with pytest.raises(ValidationError, match="OLLAMA_ALLOW_REMOTE"):
+        Settings(_env_file=None, inference_container_network=True,
+                 ollama_base_url="http://example.com:11434")
+
+
 def test_legacy_ollama_timeout_configures_both_generation_stages(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

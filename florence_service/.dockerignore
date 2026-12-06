@@ -1,0 +1,7 @@
+**
+!requirements.txt
+!config.json
+!*.py
+.venv/
+.python/
+.cache/

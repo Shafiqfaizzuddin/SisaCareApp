@@ -46,15 +46,16 @@ async def lifespan(_app: FastAPI):
                 logger.warning("admin_notification_worker_failed error_type=%s", type(exc).__name__)
             await asyncio.sleep(60)
 
-    worker = asyncio.create_task(email_worker())
+    worker = asyncio.create_task(email_worker()) if settings.background_delivery_enabled else None
     try:
         yield
     finally:
-        worker.cancel()
-        try:
-            await worker
-        except asyncio.CancelledError:
-            pass
+        if worker is not None:
+            worker.cancel()
+            try:
+                await worker
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)

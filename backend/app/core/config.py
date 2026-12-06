@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     )
     ollama_keep_alive: str = "10m"
     ollama_allow_remote: bool = False
+    inference_container_network: bool = False
 
     florence_service_url: str = "http://127.0.0.1:8765"
     florence_service_timeout_seconds: float = Field(default=120.0, gt=0.0, le=300.0)
@@ -92,6 +93,7 @@ class Settings(BaseSettings):
     notify_citizen_on_assignment: bool = False
     notify_citizen_on_progress: bool = False
     notify_admin_on_status: bool = True
+    background_delivery_enabled: bool = True
     telegram_bot_token: SecretStr = SecretStr("")
     telegram_admin_chat_id: str = ""
 
@@ -195,8 +197,13 @@ class Settings(BaseSettings):
             florence_is_loopback = ip_address(parsed_florence_url.hostname).is_loopback
         except ValueError:
             florence_is_loopback = parsed_florence_url.hostname == "localhost"
+        florence_is_container_service = (
+            self.inference_container_network
+            and parsed_florence_url.hostname == "florence"
+            and parsed_florence_url.port == 8765
+        )
         if (
-            not florence_is_loopback
+            not (florence_is_loopback or florence_is_container_service)
             or parsed_florence_url.path not in {"", "/"}
             or parsed_florence_url.username is not None
             or parsed_florence_url.password is not None
@@ -218,7 +225,16 @@ class Settings(BaseSettings):
                 is_loopback = ip_address(hostname).is_loopback
             except ValueError:
                 is_loopback = False
-        if not is_loopback and not self.ollama_allow_remote:
+        ollama_is_container_service = (
+            self.inference_container_network
+            and parsed_ollama_url.scheme == "http"
+            and hostname == "ollama"
+            and parsed_ollama_url.port == 11434
+            and parsed_ollama_url.path in {"", "/"}
+            and not any((parsed_ollama_url.username, parsed_ollama_url.password,
+                         parsed_ollama_url.query, parsed_ollama_url.fragment))
+        )
+        if not (is_loopback or ollama_is_container_service or self.ollama_allow_remote):
             raise ValueError(
                 "Remote Ollama hosts require OLLAMA_ALLOW_REMOTE=true."
             )

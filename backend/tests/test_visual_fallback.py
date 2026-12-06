@@ -14,6 +14,12 @@ from app.services.ai.waste_rules import classify_item, load_rules
 from app.repositories.reports import _build_review_confirmation
 
 
+def test_private_compose_ollama_is_local_only_when_enabled():
+    assert not visual_fallback._local_url("http://ollama:11434")
+    assert visual_fallback._local_url("http://ollama:11434", container_network=True)
+    assert not visual_fallback._local_url("http://example.com:11434", container_network=True)
+
+
 def _settings(model="qwen2.5vl:3b"):
     return SimpleNamespace(ollama_vision_model=model, ollama_base_url="http://127.0.0.1:11434",
                            ollama_vision_timeout_seconds=10, ollama_keep_alive="1m")

@@ -107,3 +107,18 @@ def test_config_rejects_remote_bind_and_unpinned_model(tmp_path):
     path.write_text(json.dumps(values), encoding="utf-8")
     with pytest.raises(ValueError, match="pinned"):
         load_settings(path)
+
+
+def test_private_container_bind_requires_explicit_opt_in(tmp_path, monkeypatch):
+    from dataclasses import asdict
+
+    values = asdict(load_settings())
+    values["host"] = "0.0.0.0"
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(values), encoding="utf-8")
+    monkeypatch.setenv("FLORENCE_ALLOW_CONTAINER_BIND", "true")
+    assert load_settings(path).host == "0.0.0.0"
+    values["host"] = "192.168.1.2"
+    path.write_text(json.dumps(values), encoding="utf-8")
+    with pytest.raises(ValueError, match="loopback"):
+        load_settings(path)

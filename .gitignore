@@ -38,3 +38,6 @@ supabase/.temp/
 # Local backend-generated images
 backend/.runtime/
 backend/hotspot-artifacts/
+
+# Local thesis drafts and rendered figures; the code repository is public.
+reports/

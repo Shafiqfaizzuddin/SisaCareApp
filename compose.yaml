@@ -1,0 +1,90 @@
+name: sisacare-ai
+
+# Trial by default: only the API is reachable on host loopback port 8001.
+# Cloudflare Tunnel remains the existing Windows service during this stage.
+services:
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file:
+      - backend/.env
+    environment:
+      APP_ENV: production
+      SERVE_FRONTEND: "true"
+      SESSION_COOKIE_SECURE: "true"
+      INFERENCE_CONTAINER_NETWORK: "true"
+      FLORENCE_SERVICE_URL: http://florence:8765
+      OLLAMA_BASE_URL: http://ollama:11434
+      DATABASE_PATH: /app/runtime/sisacare.db
+      REPORT_ASSETS_DIR: /app/runtime/reports
+      UPLOAD_DIR: /app/runtime/uploads
+      ANNOTATED_OUTPUT_DIR: /app/runtime/annotated
+      CORS_ALLOWED_ORIGINS: https://sisacare.online
+      EMAIL_PUBLIC_BASE_URL: https://sisacare.online
+      # Trial copies must not dispatch real email or Telegram notifications.
+      BACKGROUND_DELIVERY_ENABLED: ${SISACARE_BACKGROUND_DELIVERY_ENABLED:-false}
+    ports:
+      - "127.0.0.1:${SISACARE_API_PORT:-8001}:8000"
+    volumes:
+      - ${SISACARE_RUNTIME_DIR:-./backend/.runtime/docker-trial}:/app/runtime
+      - ./frontend/dist:/app/frontend/dist:ro
+      - ./ai/config:/app/ai/config:ro
+    depends_on:
+      - florence
+      - ollama
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+
+  florence:
+    build:
+      context: ./florence_service
+      dockerfile: Dockerfile
+    environment:
+      FLORENCE_HOST: 0.0.0.0
+      FLORENCE_ALLOW_CONTAINER_BIND: "true"
+      FLORENCE_DEVICE_PREFERENCE: cuda
+      HF_HOME: /models/huggingface
+    volumes:
+      - florence-models:/models/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json,urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=3))['model_ready']"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:0.40.18
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    volumes:
+      - ollama-models:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  florence-models:
+  ollama-models:

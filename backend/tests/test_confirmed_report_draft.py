@@ -83,6 +83,22 @@ def test_report_draft_never_calls_a_remote_ollama_url(monkeypatch) -> None:
     assert result["source"] == "template"
 
 
+def test_report_draft_accepts_private_compose_ollama_only_with_opt_in(monkeypatch) -> None:
+    from types import SimpleNamespace
+    monkeypatch.setattr(confirmed_report_draft, "get_settings", lambda: SimpleNamespace(
+        ollama_base_url="http://ollama:11434", ollama_report_model="llama3.2",
+        ollama_report_timeout_seconds=1, ollama_keep_alive="1m",
+        inference_container_network=True))
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "ollama"
+        return httpx.Response(200, json={"done": True, "response": json.dumps({
+            "title": "Plastic Bottle Waste", "description": "Plastic Bottle waste is visible in the photo.",
+        })})
+    with _client(respond) as client:
+        result = draft_confirmed_report(ITEMS, client=client)
+    assert result["source"] == "ollama"
+
+
 def test_repeated_detections_appear_once_in_fallback_and_ollama_input() -> None:
     observations = [{"name": "plastic bag", "material": "Soft Plastic", "category": "Non-Recyclable Waste",
                      "review_id": f"det-{index}"} for index in range(10)]

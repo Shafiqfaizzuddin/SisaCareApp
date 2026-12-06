@@ -54,8 +54,10 @@ def load_settings(path: Path = CONFIG_PATH) -> Settings:
         is_loopback = ip_address(host).is_loopback
     except ValueError:
         is_loopback = host == "localhost"
-    if not is_loopback:
-        raise ValueError("Florence service must bind to a loopback address.")
+    container_bind = (host == "0.0.0.0" and
+                      os.getenv("FLORENCE_ALLOW_CONTAINER_BIND", "").lower() == "true")
+    if not (is_loopback or container_bind):
+        raise ValueError("Florence service must bind to a loopback address unless its private container bind is explicitly enabled.")
     settings = Settings(
         model_id=model_id,
         model_revision=revision,

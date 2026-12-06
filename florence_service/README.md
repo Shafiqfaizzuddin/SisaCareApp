@@ -56,6 +56,9 @@ load another model copy. The service also serializes inference, returning
 overridden with `FLORENCE_<UPPERCASE_KEY>`. The configured host must be a loopback
 address. The application backend's URL and timeout live in `backend/.env` as
 `FLORENCE_SERVICE_URL` and `FLORENCE_SERVICE_TIMEOUT_SECONDS`.
+The optional laptop Compose stack sets `FLORENCE_ALLOW_CONTAINER_BIND=true`
+and `FLORENCE_HOST=0.0.0.0` inside a private Docker network. It does not
+publish the detector port; the default native setup remains loopback-only.
 
 ## API
 

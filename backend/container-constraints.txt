@@ -1,0 +1,15 @@
+# Known working application versions from the Windows backend environment.
+# This file affects only the container image; pyproject.toml remains unchanged.
+fastapi==0.141.1
+httpx==0.28.1
+google-auth==2.61.0
+requests==2.34.2
+pillow==12.3.0
+pydantic-settings==2.15.0
+pydantic==2.13.4
+starlette==1.5.0
+python-multipart==0.0.32
+reportlab==4.5.1
+uvicorn==0.52.1
+psycopg==3.3.9
+psycopg-binary==3.3.9

@@ -44,8 +44,12 @@ class VisualFallbackError(RuntimeError):
         self.code = code
 
 
-def _local_url(url: str) -> bool:
+def _local_url(url: str, *, container_network: bool = False) -> bool:
     parsed = urlparse(url)
+    if (container_network and parsed.scheme == "http" and parsed.hostname == "ollama"
+            and parsed.port == 11434 and parsed.path in {"", "/"}
+            and not any((parsed.username, parsed.password, parsed.query, parsed.fragment))):
+        return True
     try:
         return parsed.scheme == "http" and bool(parsed.hostname) and (parsed.hostname == "localhost" or ip_address(parsed.hostname).is_loopback)
     except ValueError:
@@ -95,7 +99,8 @@ def _configured():
     model = settings.ollama_vision_model.strip()
     if not model:
         raise VisualFallbackError("VISION_MODEL_NOT_CONFIGURED", "A local vision model is required to resolve this detection. Configure OLLAMA_VISION_MODEL and retry.")
-    if not _local_url(settings.ollama_base_url):
+    if not _local_url(settings.ollama_base_url,
+                      container_network=getattr(settings, "inference_container_network", False)):
         raise VisualFallbackError("VISION_NOT_LOCAL", "Visual inference must use a local Ollama service.")
     return settings, model
 

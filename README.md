@@ -14,6 +14,9 @@ SisaCare.AI is an AI assisted community waste reporting prototype for residents 
 
 ## Local setup
 
+For an isolated Windows Docker Compose trial that keeps the existing
+Cloudflare Tunnel on the laptop, see [Docker Compose laptop deployment](docs/docker-compose-laptop.md).
+
 Install Node.js and Python 3.11 or newer. In PowerShell:
 
 ```powershell
