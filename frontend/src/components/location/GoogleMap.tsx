@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { googleMapId, loadGoogleMaps } from '../../features/location/google-maps'
+import { useLanguage } from '../../features/language/LanguageProvider'
 
 type Coordinates = { latitude: number; longitude: number }
 type MapMarker = Coordinates & { id: string; name: string }
@@ -52,6 +53,7 @@ export function GoogleMap({ location, markers = [], interactive = false, onSelec
   onHeatCellSelect?: (key: string) => void
   showHeatControls?: boolean
 }) {
+  const { tr } = useLanguage()
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<google.maps.Map | null>(null)
   const selectedPin = useRef<google.maps.marker.AdvancedMarkerElement | null>(null)
@@ -76,13 +78,13 @@ export function GoogleMap({ location, markers = [], interactive = false, onSelec
     userCentered.current = true
     activeMap.panTo({ lat: point.latitude, lng: point.longitude })
     activeMap.setZoom(point.bounds ? 15 : 12)
-    setLocationMessage(point.bounds ? 'Centered on the selected 1 km report area.'
-      : 'Centered on the selected forecast area.')
+    setLocationMessage(point.bounds ? tr('Peta dipusatkan pada kawasan aduan 1 km yang dipilih.', 'Centered on the selected 1 km report area.')
+      : tr('Peta dipusatkan pada kawasan ramalan yang dipilih.', 'Centered on the selected forecast area.'))
     if (point.cellKey) onHeatCellSelect?.(point.cellKey)
   }
 
   function findCurrentLocation() {
-    if (!navigator.geolocation) { setLocationMessage('Device location is unavailable.'); return }
+    if (!navigator.geolocation) { setLocationMessage(tr('Lokasi peranti tidak tersedia.', 'Device location is unavailable.')); return }
     setLocating(true)
     setLocationMessage('')
     const request = ++locationRequest.current
@@ -90,12 +92,12 @@ export function GoogleMap({ location, markers = [], interactive = false, onSelec
       if (request !== locationRequest.current) return
       setLocating(false)
       const activeMap = map.current
-      if (!activeMap) { setLocationMessage('Map is unavailable. Try again.'); return }
+      if (!activeMap) { setLocationMessage(tr('Peta tidak tersedia. Cuba lagi.', 'Map is unavailable. Try again.')); return }
       const latitude = position.coords.latitude
       const longitude = position.coords.longitude
       if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
           || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
-        setLocationMessage('Device returned invalid coordinates. Try again.')
+        setLocationMessage(tr('Peranti memberikan koordinat tidak sah. Cuba lagi.', 'Device returned invalid coordinates. Try again.'))
         return
       }
       const point = { lat: latitude, lng: longitude }
@@ -103,22 +105,22 @@ export function GoogleMap({ location, markers = [], interactive = false, onSelec
       activeMap.panTo(point)
       activeMap.setZoom(14)
       setLocationMessage(position.coords.accuracy > 150
-        ? `Centered on your approximate location (within ${Math.round(position.coords.accuracy)} m).`
-        : 'Centered on your current location.')
+        ? tr(`Peta dipusatkan pada lokasi anggaran anda (dalam lingkungan ${Math.round(position.coords.accuracy)} m).`, `Centered on your approximate location (within ${Math.round(position.coords.accuracy)} m).`)
+        : tr('Peta dipusatkan pada lokasi semasa anda.', 'Centered on your current location.'))
       void loadGoogleMaps().then(async maps => {
         const { AdvancedMarkerElement, PinElement } = await maps.importLibrary('marker') as google.maps.MarkerLibrary
         if (request !== locationRequest.current || map.current !== activeMap) return
         if (currentLocationPin.current) currentLocationPin.current.map = null
         const pin = new PinElement({ background: '#3267bd', borderColor: '#ffffff', glyphColor: '#ffffff' })
         currentLocationPin.current = new AdvancedMarkerElement({ map: activeMap, position: point,
-          title: 'Your current location' })
+          title: tr('Lokasi semasa anda', 'Your current location') })
         currentLocationPin.current.append(pin)
       }).catch(() => { /* The map remains centered if the optional marker cannot load. */ })
     }, failure => {
       if (request !== locationRequest.current) return
       setLocating(false)
-      setLocationMessage(failure.code === failure.PERMISSION_DENIED ? 'Location permission denied. Enable it in your browser and try again.'
-        : failure.code === failure.TIMEOUT ? 'Location timed out. Try again.' : 'Device location is unavailable. Try again.')
+      setLocationMessage(failure.code === failure.PERMISSION_DENIED ? tr('Kebenaran lokasi ditolak. Dayakannya dalam pelayar dan cuba lagi.', 'Location permission denied. Enable it in your browser and try again.')
+        : failure.code === failure.TIMEOUT ? tr('Permintaan lokasi tamat masa. Cuba lagi.', 'Location timed out. Try again.') : tr('Lokasi peranti tidak tersedia. Cuba lagi.', 'Device location is unavailable. Try again.'))
     }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 })
   }
 
@@ -260,15 +262,15 @@ export function GoogleMap({ location, markers = [], interactive = false, onSelec
   return <div className="location-map-shell">
     {showHeatControls && <div className="heat-map-controls">
       <button type="button" className="button button--secondary" disabled={status !== 'ready' || locating}
-        onClick={findCurrentLocation}>{locating ? 'Finding location...' : 'Find my location'}</button>
+        onClick={findCurrentLocation}>{locating ? tr('Mencari lokasi...', 'Finding location...') : tr('Cari lokasi saya', 'Find my location')}</button>
       <button type="button" className="button button--secondary" disabled={status !== 'ready' || !heatPoints.length}
         onClick={() => { userCentered.current = false; if (map.current) fitHeatPoints(map.current, heatPoints)
-          setLocationMessage('Showing all mapped areas.') }}>Show all areas</button>
+          setLocationMessage(tr('Memaparkan semua kawasan pada peta.', 'Showing all mapped areas.')) }}>{tr('Tunjuk semua kawasan', 'Show all areas')}</button>
       {locationMessage && <span role="status">{locationMessage}</span>}
     </div>}
     <div ref={container} className="location-map" aria-label={ariaLabel} />
-    {status === 'loading' && <p role="status">Loading Google map...</p>}
-    {status === 'error' && <div role="alert"><p>Google Maps could not load. Search or enter known coordinates instead.</p>
-      <button type="button" className="button button--secondary" onClick={() => { setStatus('loading'); setRetry(value => value + 1) }}>Retry map</button></div>}
+    {status === 'loading' && <p role="status">{tr('Memuatkan Google Maps...', 'Loading Google map...')}</p>}
+    {status === 'error' && <div role="alert"><p>{tr('Google Maps tidak dapat dimuatkan. Cari tempat atau masukkan koordinat yang diketahui.', 'Google Maps could not load. Search or enter known coordinates instead.')}</p>
+      <button type="button" className="button button--secondary" onClick={() => { setStatus('loading'); setRetry(value => value + 1) }}>{tr('Cuba peta lagi', 'Retry map')}</button></div>}
   </div>
 }

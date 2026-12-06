@@ -5,15 +5,19 @@ export interface LearnArticle {
   title: string
   summary: string
   body: string
+  title_ms?: string | null
+  summary_ms?: string | null
+  body_ms?: string | null
   image_url: string | null
   image_alt: string
+  image_alt_ms?: string | null
   published: boolean
   sort_order: number
   created_at: string
   updated_at: string
 }
 
-export type LearnArticleInput = Pick<LearnArticle, 'title' | 'summary' | 'body' | 'image_alt' | 'published' | 'sort_order'>
+export type LearnArticleInput = Pick<LearnArticle, 'title' | 'summary' | 'body' | 'title_ms' | 'summary_ms' | 'body_ms' | 'image_alt' | 'image_alt_ms' | 'published' | 'sort_order'>
 
 async function responseError(response: Response, fallback: string): Promise<Error> {
   const value: unknown = await response.json().catch(() => null)

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { authenticatedFetch } from '../../features/authentication/authenticated-fetch'
+import { useLanguage } from '../../features/language/LanguageProvider'
 
 export function PrivateImage({ src, alt }: { src: string; alt: string }) {
+  const { tr } = useLanguage()
   const [url, setUrl] = useState('')
   const [error, setError] = useState(false)
   useEffect(() => {
@@ -16,7 +18,7 @@ export function PrivateImage({ src, alt }: { src: string; alt: string }) {
     }).catch(() => { if (!controller.signal.aborted) setError(true) })
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl) }
   }, [src])
-  if (error) return <span role="status">Photo unavailable.</span>
-  if (!url) return <span role="status">Loading photo...</span>
+  if (error) return <span role="status">{tr('Foto tidak tersedia.', 'Photo unavailable.')}</span>
+  if (!url) return <span role="status">{tr('Memuatkan foto...', 'Loading photo...')}</span>
   return <img src={url} alt={alt} />
 }

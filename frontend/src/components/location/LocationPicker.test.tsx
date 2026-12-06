@@ -20,16 +20,22 @@ function Picker() {
   const [value, setValue] = useState<ReportLocation | null>(null)
   const [confirmed, setConfirmed] = useState(false)
   const [note, setNote] = useState('')
-  return <LocationPicker value={value} confirmed={confirmed} note={note} onNoteChange={setNote}
+  return <><LocationPicker value={value} confirmed={confirmed} note={note} onNoteChange={setNote}
     onChange={next => { setValue(next); setConfirmed(false) }} onConfirm={() => setConfirmed(true)} />
+    <output data-testid="structured-state">{value?.state ?? 'none'}</output></>
+}
+
+function geocoded(address: string) {
+  return { address, street: 'Jalan Arau', city: 'Arau', state: 'Perlis',
+    postcode: '02600', country: 'MY' }
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
   maps.newPlaceSessionToken.mockResolvedValue({ token: 'session' })
   maps.suggestPlaces.mockResolvedValue([])
-  maps.reverseGeocode.mockResolvedValue('Resolved Road')
-  maps.resolvePlace.mockResolvedValue({ latitude: 6.7, longitude: 100.2, address: 'Selected Building' })
+  maps.reverseGeocode.mockResolvedValue(geocoded('Resolved Road'))
+  maps.resolvePlace.mockResolvedValue({ latitude: 6.7, longitude: 100.2, ...geocoded('Selected Building') })
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
@@ -38,6 +44,7 @@ it('places and drags the selected pin, reverse geocodes, and requires reconfirma
   expect(screen.getByText('Map pin: none')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Click map' }))
   expect(await screen.findByDisplayValue('Resolved Road')).toBeTruthy()
+  expect(screen.getByTestId('structured-state').textContent).toBe('Perlis')
   expect(screen.getByText('Map pin: 6.8, 100.3')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Confirm selected location' }))
   expect(screen.getByRole('button', { name: 'Location confirmed' })).toBeTruthy()
@@ -48,17 +55,18 @@ it('places and drags the selected pin, reverse geocodes, and requires reconfirma
 })
 
 it('discards late geocoding after a move or manual address correction', async () => {
-  let firstResolve: (value: string) => void = () => undefined
-  maps.reverseGeocode.mockReturnValueOnce(new Promise<string>(resolve => { firstResolve = resolve }))
-    .mockResolvedValueOnce('New Road')
+  let firstResolve: (value: ReturnType<typeof geocoded>) => void = () => undefined
+  maps.reverseGeocode.mockReturnValueOnce(new Promise<ReturnType<typeof geocoded>>(resolve => { firstResolve = resolve }))
+    .mockResolvedValueOnce(geocoded('New Road'))
   render(<Picker />)
   fireEvent.click(screen.getByRole('button', { name: 'Click map' }))
   fireEvent.click(screen.getByRole('button', { name: 'Drag marker' }))
   expect(await screen.findByDisplayValue('New Road')).toBeTruthy()
-  firstResolve('Stale Road')
+  firstResolve(geocoded('Stale Road'))
   await waitFor(() => expect(screen.queryByDisplayValue('Stale Road')).toBeNull())
   fireEvent.change(screen.getByLabelText('Readable address or location description'), { target: { value: 'My corrected address' } })
   expect(screen.getByDisplayValue('My corrected address')).toBeTruthy()
+  expect(screen.getByTestId('structured-state').textContent).toBe('none')
   expect(screen.getByText('Map pin: 6.9, 100.4')).toBeTruthy()
   expect(screen.getByText(/Manually edited address/)).toBeTruthy()
 })
@@ -88,5 +96,6 @@ it('selects an autocomplete suggestion using the same session token', async () =
   fireEvent.click(suggestion)
   expect(await screen.findByText('Map pin: 6.7, 100.2')).toBeTruthy()
   expect(screen.getByDisplayValue('Selected Building')).toBeTruthy()
+  expect(screen.getByTestId('structured-state').textContent).toBe('Perlis')
   expect(maps.resolvePlace).toHaveBeenCalledWith(prediction)
 })

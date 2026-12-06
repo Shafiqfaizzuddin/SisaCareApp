@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { AppDataTable, Column } from '../common/AppDataTable'
 import { authenticatedFetch } from '../../features/authentication/authenticated-fetch'
+import { useLanguage } from '../../features/language/LanguageProvider'
+import { deliveryStatusLabel, reportStatusLabel } from '../../features/language/language'
 
 type Delivery = {
   event_key: string; reference: string; new_status: string; channel: 'email' | 'telegram'
@@ -10,6 +12,7 @@ type Delivery = {
 type DeliveryResponse = { delivery_configured: { email: boolean; telegram: boolean }; events: Delivery[] }
 
 export function AdminNotificationPanel() {
+  const { language, tr } = useLanguage()
   const [data, setData] = useState<DeliveryResponse | null>(null)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
@@ -41,25 +44,25 @@ export function AdminNotificationPanel() {
 
   const waiting = data?.events.filter(item => item.delivery_status === 'queued' || item.delivery_status === 'retrying').length ?? 0
   const failed = data?.events.filter(item => item.delivery_status === 'failed').length ?? 0
-  return <section className="admin-panel email-delivery-panel" aria-label="Administrator alerts">
-    <header className="admin-panel__heading"><div><h2>Administrator alerts</h2>
-      <p>Email and private Telegram channel · {waiting} waiting · {failed} failed in the latest 100 events</p></div>
-      <button className="button button--secondary" type="button" onClick={() => setRefresh(value => value + 1)}>Refresh</button>
+  return <section className="admin-panel email-delivery-panel" aria-label={tr('Pemberitahuan pentadbir', 'Administrator alerts')}>
+    <header className="admin-panel__heading"><div><h2>{tr('Pemberitahuan pentadbir', 'Administrator alerts')}</h2>
+      <p>{tr('E-mel dan saluran Telegram peribadi', 'Email and private Telegram channel')} · {waiting} {tr('menunggu', 'waiting')} · {failed} {tr('gagal dalam 100 peristiwa terkini', 'failed in the latest 100 events')}</p></div>
+      <button className="button button--secondary" type="button" onClick={() => setRefresh(value => value + 1)}>{tr('Muat semula', 'Refresh')}</button>
     </header>
-    {data && !data.delivery_configured.email && <p role="status">Administrator SMTP is not configured. Email alerts remain queued.</p>}
-    {data && !data.delivery_configured.telegram && <p role="status">Private Telegram delivery is not configured.</p>}
+    {data && !data.delivery_configured.email && <p role="status">{tr('SMTP pentadbir belum dikonfigurasi. Pemberitahuan e-mel kekal dalam giliran.', 'Administrator SMTP is not configured. Email alerts remain queued.')}</p>}
+    {data && !data.delivery_configured.telegram && <p role="status">{tr('Penghantaran Telegram peribadi belum dikonfigurasi.', 'Private Telegram delivery is not configured.')}</p>}
     {error && <p role="alert">{error}</p>}
     {data && <div className="report-table-wrap"><AppDataTable data={data.events} className="report-table">
-      <Column title="Report" data="reference" />
-      <Column title="Update" data="new_status">{(value: string) => <span>{value.replaceAll('_', ' ')}</span>}</Column>
-      <Column title="Channel" data="channel" />
-      <Column title="Destination" data="recipient_hint" />
-      <Column title="Delivery" data="delivery_status" />
-      <Column title="Attempts" data="attempts" />
-      <Column title="Failure" data="last_error">{(value: string | null) => <span>{value ?? '—'}</span>}</Column>
-      <Column title="Action" data="event_key" options={{ orderable: false, searchable: false, className: 'all' }}>
+      <Column title={tr('Aduan', 'Report')} data="reference" />
+      <Column title={tr('Kemas kini', 'Update')} data="new_status">{(value: string) => <span>{reportStatusLabel(value, language)}</span>}</Column>
+      <Column title={tr('Saluran', 'Channel')} data="channel" />
+      <Column title={tr('Destinasi', 'Destination')} data="recipient_hint" />
+      <Column title={tr('Penghantaran', 'Delivery')} data="delivery_status">{(value: string) => <span>{deliveryStatusLabel(value, language)}</span>}</Column>
+      <Column title={tr('Percubaan', 'Attempts')} data="attempts" />
+      <Column title={tr('Kegagalan', 'Failure')} data="last_error">{(value: string | null) => <span>{value ?? '—'}</span>}</Column>
+      <Column title={tr('Tindakan', 'Action')} data="event_key" options={{ orderable: false, searchable: false, className: 'all' }}>
         {(eventKey: string, _type: string, row: Delivery) => <button className="button button--secondary" type="button"
-          disabled={row.delivery_status !== 'failed' || busy === eventKey} onClick={() => void retry(eventKey)}>Retry</button>}
+          disabled={row.delivery_status !== 'failed' || busy === eventKey} onClick={() => void retry(eventKey)}>{tr('Cuba lagi', 'Retry')}</button>}
       </Column>
     </AppDataTable></div>}
   </section>

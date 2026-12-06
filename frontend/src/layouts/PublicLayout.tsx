@@ -13,6 +13,8 @@ import { Brand } from '../components/common/Brand'
 import { useRole } from '../features/authentication/useRole'
 import { displayInitials } from '../lib/display-initials'
 import { ThemeToggle } from '../components/common/ThemeToggle'
+import { LanguageToggle } from '../components/common/LanguageToggle'
+import { useLanguage } from '../features/language/LanguageProvider'
 
 const navigation = [
   { label: 'Home', to: '/' },
@@ -24,6 +26,7 @@ export function PublicLayout() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [logoutError, setLogoutError] = useState('')
   const { role, user, signOut } = useRole()
+  const { tr } = useLanguage()
 
   const logOut = () => {
     setLogoutError('')
@@ -38,7 +41,7 @@ export function PublicLayout() {
           <Brand />
           <nav
             className={`public-nav ${menuOpen ? 'public-nav--open' : ''}`}
-            aria-label="Primary navigation"
+            aria-label={tr('Navigasi utama', 'Primary navigation')}
           >
             {navigation.map((item) => (
               <NavLink
@@ -47,7 +50,7 @@ export function PublicLayout() {
                 end={item.to === '/'}
                 onClick={() => setMenuOpen(false)}
               >
-                {item.label}
+                {item.to === '/' ? tr('Laman utama', 'Home') : item.to === '/report' ? tr('Lapor sisa', 'Report waste') : tr('Belajar', 'Learn')}
               </NavLink>
             ))}
             {role === 'user' && user ? (
@@ -63,8 +66,8 @@ export function PublicLayout() {
                 <button
                   className="icon-button public-nav__signout"
                   type="button"
-                  aria-label="Sign out"
-                  title="Sign out"
+                  aria-label={tr('Log keluar', 'Sign out')}
+                  title={tr('Log keluar', 'Sign out')}
                   onClick={logOut}
                 >
                   <LogOut size={17} />
@@ -78,13 +81,13 @@ export function PublicLayout() {
                   onClick={() => setMenuOpen(false)}
                 >
                   <LayoutDashboard size={17} />
-                  Admin workspace
+                  {tr('Ruang pentadbir', 'Admin workspace')}
                 </Link>
                 <button
                   className="icon-button public-nav__signout"
                   type="button"
-                  aria-label="Sign out"
-                  title="Sign out"
+                  aria-label={tr('Log keluar', 'Sign out')}
+                  title={tr('Log keluar', 'Sign out')}
                   onClick={logOut}
                 >
                   <LogOut size={17} />
@@ -98,13 +101,13 @@ export function PublicLayout() {
                   onClick={() => setMenuOpen(false)}
                 >
                   <LayoutDashboard size={17} />
-                  Staff dashboard
+                  {tr('Papan pemuka petugas', 'Staff dashboard')}
                 </Link>
                 <button
                   className="icon-button public-nav__signout"
                   type="button"
-                  aria-label="Sign out"
-                  title="Sign out"
+                  aria-label={tr('Log keluar', 'Sign out')}
+                  title={tr('Log keluar', 'Sign out')}
                   onClick={logOut}
                 >
                   <LogOut size={17} />
@@ -118,25 +121,26 @@ export function PublicLayout() {
                   onClick={() => setMenuOpen(false)}
                 >
                   <LogIn size={17} />
-                  Sign in
+                  {tr('Log masuk', 'Sign in')}
                 </Link>
                 <Link
                   className="button button--quiet public-nav__admin-login"
                   to="/admin/login"
-                  aria-label="Administrator sign in"
+                  aria-label={tr('Log masuk pentadbir', 'Administrator sign in')}
                   onClick={() => setMenuOpen(false)}
                 >
                   <ShieldCheck size={17} />
-                  Administrator sign in
+                  {tr('Log masuk pentadbir', 'Administrator sign in')}
                 </Link>
               </>
             )}
           </nav>
+          <LanguageToggle />
           <ThemeToggle compact />
           <button
             className="icon-button public-header__menu"
             type="button"
-            aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
+            aria-label={menuOpen ? tr('Tutup navigasi', 'Close navigation') : tr('Buka navigasi', 'Open navigation')}
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
           >
@@ -155,18 +159,18 @@ export function PublicLayout() {
         <div className="container public-footer__inner">
           <div>
             <Brand compact />
-            <p>Helping communities report illegal dumping clearly and quickly.</p>
+            <p>{tr('Membantu komuniti melaporkan sisa dengan jelas dan pantas.', 'Helping communities report waste clearly and quickly.')}</p>
           </div>
           <div className="public-footer__links">
             <Link to="/report">
-              Make a report <ArrowRight size={15} />
+              {tr('Buat aduan', 'Make a report')} <ArrowRight size={15} />
             </Link>
-            <Link to="/education">Waste guide</Link>
-            <Link to="/privacy">Privacy</Link>
-            <Link to="/admin/login">Administrator access</Link>
+            <Link to="/education">{tr('Panduan sisa', 'Waste guide')}</Link>
+            <Link to="/privacy">{tr('Privasi', 'Privacy')}</Link>
+            <Link to="/admin/login">{tr('Akses pentadbir', 'Administrator access')}</Link>
           </div>
           <p className="public-footer__meta">
-            Built for cleaner, safer neighbourhoods.
+            {tr('Untuk kawasan kejiranan yang lebih bersih dan selamat.', 'Built for cleaner, safer neighbourhoods.')}
           </p>
         </div>
       </footer>

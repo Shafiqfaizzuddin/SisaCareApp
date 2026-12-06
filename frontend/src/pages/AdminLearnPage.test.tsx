@@ -20,12 +20,13 @@ afterEach(cleanup)
 it('lets an administrator publish a new learning article', async () => {
   render(<AdminLearnPage />)
   await screen.findByText('No articles yet.')
-  await userEvent.type(screen.getByLabelText('Title'), 'Recycling glass')
-  await userEvent.type(screen.getByLabelText('Short introduction'), 'Check local glass acceptance.')
-  await userEvent.type(screen.getByLabelText('Information and guidance'), 'Keep broken glass away from collection workers.')
+  await userEvent.type(screen.getByLabelText('Title (English)'), 'Recycling glass')
+  await userEvent.type(screen.getByLabelText('Short introduction (English)'), 'Check local glass acceptance.')
+  await userEvent.type(screen.getByLabelText('Information and guidance (English)'), 'Keep broken glass away from collection workers.')
+  await userEvent.type(screen.getByLabelText('Tajuk (BM)'), 'Kitar semula kaca')
   await userEvent.click(screen.getByRole('button', { name: 'Publish article' }))
   await waitFor(() => expect(mocks.saveLearnArticle).toHaveBeenCalledWith(expect.objectContaining({
-    title: 'Recycling glass', published: true,
+    title: 'Recycling glass', title_ms: 'Kitar semula kaca', published: true,
   }), undefined))
   expect(mocks.uploadLearnImage).not.toHaveBeenCalled()
 })

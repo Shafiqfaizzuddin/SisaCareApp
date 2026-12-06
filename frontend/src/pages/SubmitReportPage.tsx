@@ -11,6 +11,8 @@ import { generateReportDraft, type ReportDraftResult } from '../features/reporti
 import { classifyConfirmedItem } from '../features/reporting/waste-rules'
 import { analyzeWasteImage, WasteAnalysisRequestError } from '../features/reporting/waste-analysis'
 import { ClassificationSummaryPanel } from '../components/reports/ClassificationSummaryPanel'
+import { useLanguage } from '../features/language/LanguageProvider'
+import { categoryLabel, ruleQuestion, wasteGuidance, wasteName } from '../features/language/language'
 import type { CampusWasteCategory, ClassificationSummary, FlorenceAnalysisSuccess, ReportLocation, ReportWasteCategory, WasteAnalysisReport } from '../types'
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024
@@ -49,6 +51,7 @@ function reviewPayloadFor(items: ReviewedItem[], analysisId?: string) {
 export function SubmitReportPage() {
   const navigate = useNavigate()
   const { role, user, refreshMemberData } = useRole()
+  const { language, tr } = useLanguage()
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState('')
   const [analysis, setAnalysis] = useState<FlorenceAnalysisSuccess | null>(null)
@@ -82,6 +85,7 @@ export function SubmitReportPage() {
   const submissionRequest = useRef<AbortController | null>(null)
   const draftRequest = useRef<AbortController | null>(null)
   const manuallyEditedReportFields = useRef<Set<keyof WasteAnalysisReport>>(new Set())
+  const draftLanguage = useRef(language)
   const canUseAi = role === 'user'
   const hasCurrentAnalysis = selectedFile !== null && analysis !== null && analyzedFile === selectedFile
   const reportItems = reportableItems(reviewedItems)
@@ -89,6 +93,16 @@ export function SubmitReportPage() {
   const applicableCategories = categoriesForItems(reportItems)
   const groupedItems = groupReviewedItems(reviewedItems)
   const reportGroups = groupReviewedItems(reportItems)
+
+  useEffect(() => {
+    if (draftLanguage.current !== language) {
+      draftLanguage.current = language
+      if (generatedDraft) {
+        setDraftNeedsRefresh(true)
+        draftRequest.current?.abort()
+      }
+    }
+  }, [language, generatedDraft])
 
   function openLocationPicker(clearError = true) {
     setDraftLocation(selectedLocation)
@@ -177,14 +191,22 @@ export function SubmitReportPage() {
         draftRequest.current = draftController
         setIsDrafting(true)
         try {
-          const draft = await generateReportDraft({ ...reviewPayloadFor(detectedItems, result.analysis_id),
+          let requestedLanguage = draftLanguage.current
+          let draft = await generateReportDraft({ ...reviewPayloadFor(detectedItems, result.analysis_id), locale: requestedLanguage,
             user_description: '', confirmed_address: '' }, draftController.signal)
+          if (!draftController.signal.aborted && requestedLanguage !== draftLanguage.current) {
+            requestedLanguage = draftLanguage.current
+            draft = await generateReportDraft({ ...reviewPayloadFor(detectedItems, result.analysis_id), locale: requestedLanguage,
+              user_description: '', confirmed_address: '' }, draftController.signal)
+          }
           if (!draft || typeof draft.title !== 'string' || typeof draft.summary !== 'string') {
             throw new Error('Automatic drafting returned an invalid result. You can still write the report.')
           }
-          if (!draftController.signal.aborted) {
+          if (!draftController.signal.aborted && requestedLanguage === draftLanguage.current) {
             setGeneratedDraft(draft)
             setReportDraft(draft)
+          } else if (!draftController.signal.aborted) {
+            setDraftError(tr('Bahasa telah berubah. Jana semula draf untuk bahasa semasa.', 'Language changed. Regenerate the draft for the current language.'))
           }
         } catch (draftFailure) {
           if (!draftController.signal.aborted) setDraftError(draftFailure instanceof Error ? draftFailure.message : 'Automatic drafting is unavailable. You can still write the report.')
@@ -249,7 +271,7 @@ export function SubmitReportPage() {
     setIsDrafting(true)
     setDraftError('')
     try {
-      const result = await generateReportDraft({ ...reviewPayload(), user_description: userDescription,
+      const result = await generateReportDraft({ ...reviewPayload(), locale: language, user_description: userDescription,
         confirmed_address: selectedLocation?.address ?? '' }, controller.signal)
       if (controller.signal.aborted) return
       setGeneratedDraft(result)
@@ -304,121 +326,121 @@ export function SubmitReportPage() {
   }
 
   return <section className="section report-page"><div className="container">
-    <PageIntro eyebrow="Waste reporting" title="Report waste" description="Analyze a photo, review the draft, choose the incident location, and submit." />
+    <PageIntro eyebrow={tr('Aduan sisa', 'Waste reporting')} title={tr('Lapor sisa', 'Report waste')} description={tr('Analisis foto, semak draf, pilih lokasi kejadian, dan hantar aduan.', 'Analyze a photo, review the draft, choose the incident location, and submit.')} />
     <div className="report-layout"><form className="report-form" onSubmit={handleSubmit}>
-      <section className="form-section"><div className="form-section__heading"><span>1</span><div><h2>Add a photo</h2><p>Use a clear image that shows the waste and its surroundings.</p></div></div>
+      <section className="form-section"><div className="form-section__heading"><span>1</span><div><h2>{tr('Tambah foto', 'Add a photo')}</h2><p>{tr('Gunakan foto jelas yang menunjukkan sisa dan kawasan sekitarnya.', 'Use a clear image that shows the waste and its surroundings.')}</p></div></div>
         <label className="upload-field"><input type="file" accept="image/jpeg,image/png,image/webp" disabled={isSubmitting} onChange={handleImageChange} />
           <span className="upload-field__icon">{selectedFile ? <FileImage size={25} /> : <Camera size={25} />}</span>
-          <strong>{selectedFile?.name || 'Choose a waste photo'}</strong><span>JPG, PNG, or WEBP up to 10 MB</span></label>
-        <label className="button button--secondary camera-capture"><Camera size={17} /> Take a photo
-          <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-label="Take a photo" disabled={isSubmitting} onChange={handleImageChange} /></label>
-        {previewUrl && <figure className="upload-preview"><img src={previewUrl} alt="Selected waste" /><figcaption><FileImage size={16} /> {selectedFile?.name}</figcaption></figure>}
+          <strong>{selectedFile?.name || tr('Pilih foto sisa', 'Choose a waste photo')}</strong><span>{tr('JPG, PNG atau WEBP sehingga 10 MB', 'JPG, PNG, or WEBP up to 10 MB')}</span></label>
+        <label className="button button--secondary camera-capture"><Camera size={17} /> {tr('Ambil foto', 'Take a photo')}
+          <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-label={tr('Ambil foto', 'Take a photo')} disabled={isSubmitting} onChange={handleImageChange} /></label>
+        {previewUrl && <figure className="upload-preview"><img src={previewUrl} alt={tr('Foto sisa yang dipilih', 'Selected waste')} /><figcaption><FileImage size={16} /> {selectedFile?.name}</figcaption></figure>}
       </section>
-      <section className="form-section"><div className="form-section__heading"><span>2</span><div><h2>Photo analysis</h2><p>Identified items and categories are suggested automatically.</p></div></div>
-        <div className="analysis-controls">{analysisError && <button className="button button--primary" type="button" disabled={!selectedFile || isAnalyzing || isSubmitting} onClick={() => void handleAnalyze()}><ScanLine size={18} />Retry analysis</button>}
-          {hasCurrentAnalysis && <span className="analysis-complete"><Check size={17} /> Analysis complete</span>}
+      <section className="form-section"><div className="form-section__heading"><span>2</span><div><h2>{tr('Analisis foto', 'Photo analysis')}</h2><p>{tr('Item dan kategori dicadangkan secara automatik.', 'Identified items and categories are suggested automatically.')}</p></div></div>
+        <div className="analysis-controls">{analysisError && <button className="button button--primary" type="button" disabled={!selectedFile || isAnalyzing || isSubmitting} onClick={() => void handleAnalyze()}><ScanLine size={18} />{tr('Cuba analisis lagi', 'Retry analysis')}</button>}
+          {hasCurrentAnalysis && <span className="analysis-complete"><Check size={17} /> {tr('Analisis selesai', 'Analysis complete')}</span>}
         </div>
-        {isAnalyzing && <div className="analysis-processing" role="status"><LoaderCircle className="spin" size={20} /> Detecting objects locally. This may take a moment.</div>}
-        {analysisError && <div className="analysis-error" role="alert"><AlertCircle size={19} /><div><strong>Analysis could not be completed</strong><p>{analysisError}</p><p>Your photo and entered details are still here. Retry analysis when local inference is ready.</p></div></div>}
+        {isAnalyzing && <div className="analysis-processing" role="status"><LoaderCircle className="spin" size={20} /> {tr('Mengesan objek secara setempat. Sila tunggu sebentar.', 'Detecting objects locally. This may take a moment.')}</div>}
+        {analysisError && <div className="analysis-error" role="alert"><AlertCircle size={19} /><div><strong>{tr('Analisis tidak dapat diselesaikan', 'Analysis could not be completed')}</strong><p>{analysisError}</p><p>{tr('Foto dan maklumat anda masih disimpan. Cuba lagi apabila perkhidmatan AI tersedia.', 'Your photo and entered details are still here. Retry analysis when local inference is ready.')}</p></div></div>}
         {partialSummary && !hasCurrentAnalysis && <ClassificationSummaryPanel summary={partialSummary} />}
-        {selectedFile && !hasCurrentAnalysis && <button type="button" className="button button--secondary" onClick={() => canUseAi ? setManualMode(true) : navigate('/login', { state: { returnTo: '/report' } })}>{canUseAi ? 'Write a manual report instead' : 'Sign in to report waste'}</button>}
+        {selectedFile && !hasCurrentAnalysis && <button type="button" className="button button--secondary" onClick={() => canUseAi ? setManualMode(true) : navigate('/login', { state: { returnTo: '/report' } })}>{canUseAi ? tr('Tulis aduan secara manual', 'Write a manual report instead') : tr('Log masuk untuk membuat aduan', 'Sign in to report waste')}</button>}
         {hasCurrentAnalysis && analysis && <div className="analysis-results" aria-live="polite"><div className="analysis-results__grid">
           <figure className="florence-photo"><div className="florence-photo__frame">
-            <img src={analysis.display_image && !displayImageError ? analysis.display_image : previewUrl} alt="Uploaded waste photo" onError={() => setDisplayImageError(true)} />
-            {analysis.display_image && !displayImageError && showBoxes && <svg viewBox={`0 0 ${analysis.image_width} ${analysis.image_height}`} preserveAspectRatio="none" aria-label="Detected object outlines">
+            <img src={analysis.display_image && !displayImageError ? analysis.display_image : previewUrl} alt={tr('Foto sisa yang dimuat naik', 'Uploaded waste photo')} onError={() => setDisplayImageError(true)} />
+            {analysis.display_image && !displayImageError && showBoxes && <svg viewBox={`0 0 ${analysis.image_width} ${analysis.image_height}`} preserveAspectRatio="none" aria-label={tr('Garis luar objek dikesan', 'Detected object outlines')}>
               {analysis.detections.map(({ id, bounding_box: box }) => <rect key={id} x={box.x1} y={box.y1} width={box.x2 - box.x1} height={box.y2 - box.y1} className={`florence-photo__box florence-photo__box--${reviewedItems.find((item) => item.sourceDetectionId === id)?.status ?? 'needs_confirmation'}`} />)}
             </svg>}
-          </div><figcaption>Uploaded photo and optional object outlines</figcaption>
-            {analysis.display_image && !displayImageError && <label><input type="checkbox" checked={showBoxes} onChange={(event) => setShowBoxes(event.target.checked)} /> Show object outlines</label>}
-            {(!analysis.display_image || displayImageError) && <p>Aligned preview unavailable; outlines are hidden.</p>}
-            <details className="analysis-technical"><summary>Technical details</summary><p>Model: {analysis.model_id}</p><p>Inference: {analysis.processing_time_ms} ms</p><p>Raw detections: {analysis.detections.length}</p></details>
+          </div><figcaption>{tr('Foto dan garis luar objek pilihan', 'Uploaded photo and optional object outlines')}</figcaption>
+            {analysis.display_image && !displayImageError && <label><input type="checkbox" checked={showBoxes} onChange={(event) => setShowBoxes(event.target.checked)} /> {tr('Tunjuk garis luar objek', 'Show object outlines')}</label>}
+            {(!analysis.display_image || displayImageError) && <p>{tr('Pratonton sejajar tidak tersedia; garis luar disembunyikan.', 'Aligned preview unavailable; outlines are hidden.')}</p>}
+            <details className="analysis-technical"><summary>{tr('Butiran teknikal', 'Technical details')}</summary><p>{tr('Model', 'Model')}: {analysis.model_id}</p><p>{tr('Masa inferens', 'Inference')}: {analysis.processing_time_ms} ms</p><p>{tr('Pengesanan mentah', 'Raw detections')}: {analysis.detections.length}</p></details>
           </figure>
-          <div className="detection-panel"><h3>Analysis summary</h3><p>AI-generated details may contain errors. You can edit them before submitting.</p>
+          <div className="detection-panel"><h3>{tr('Ringkasan analisis', 'Analysis summary')}</h3><p>{tr('Maklumat AI mungkin mengandungi kesilapan. Anda boleh mengeditnya sebelum menghantar.', 'AI-generated details may contain errors. You can edit them before submitting.')}</p>
             {analysis.classification_summary && <ClassificationSummaryPanel summary={analysis.classification_summary} />}
             <div className="waste-group-list">{reportGroups.map((group) => <div className="waste-group-card" key={group[0].id}>
-              <div className="waste-group-card__heading"><strong>{groupDisplayName(group)}</strong><span>{group.some((item) => item.sourceDetectionId) ? `${group.filter((item) => item.sourceDetectionId).length} detections` : 'Added by you'}</span></div>
-              <p>{group[0].material === 'Unknown' ? 'Material unclear' : group[0].material} · {group[0].category || 'Needs assessment'}</p>
-              <p className="field__hint">{group[0].sourceDetectionId ? `Florence label · ${group[0].classificationSource === 'vision' ? 'local visual suggestion' : group[0].classificationSource === 'user_confirmed' ? 'citizen correction' : 'waste rule suggestion'}` : 'Citizen-added item'} · Administrator verification pending</p>
-              {group[0].confirmationReason && <p className="field__hint">{group[0].category ? 'AI note: ' : ''}{group[0].confirmationReason}</p>}
+              <div className="waste-group-card__heading"><strong>{wasteName(groupDisplayName(group), language)}</strong><span>{group.some((item) => item.sourceDetectionId) ? `${group.filter((item) => item.sourceDetectionId).length} ${tr('pengesanan', 'detections')}` : tr('Ditambah oleh anda', 'Added by you')}</span></div>
+              <p>{group[0].material === 'Unknown' ? tr('Bahan tidak jelas', 'Material unclear') : group[0].material} · {group[0].category ? categoryLabel(group[0].category, language) : tr('Perlu penilaian', 'Needs assessment')}</p>
+              <p className="field__hint">{group[0].sourceDetectionId ? `${tr('Label Florence', 'Florence label')} · ${group[0].classificationSource === 'vision' ? tr('cadangan visual setempat', 'local visual suggestion') : group[0].classificationSource === 'user_confirmed' ? tr('pembetulan pelapor', 'citizen correction') : tr('cadangan peraturan sisa', 'waste rule suggestion')}` : tr('Item ditambah pelapor', 'Citizen-added item')} · {tr('Menunggu pengesahan pentadbir', 'Administrator verification pending')}</p>
+              {group[0].confirmationReason && <p className="field__hint">{group[0].category ? tr('Nota AI: ', 'AI note: ') : ''}{ruleQuestion(group[0].confirmationReason, language)}</p>}
             </div>)}</div>
-            {analysis.detections.length === 0 && <p>No objects were detected. Try another photo, add details, or submit for admin assessment.</p>}
+            {analysis.detections.length === 0 && <p>{tr('Tiada objek dikesan. Cuba foto lain, tambah butiran, atau hantar untuk penilaian pentadbir.', 'No objects were detected. Try another photo, add details, or submit for admin assessment.')}</p>}
             {analysis.warnings.map((warning, index) => <p key={index}>{warning}</p>)}
           </div></div></div>}
-        {(hasCurrentAnalysis || manualMode) && <details className="analysis-results"><summary>Edit analysis / Add details</summary><div className="confirmed-items"><h3>Optional corrections</h3>
+        {(hasCurrentAnalysis || manualMode) && <details className="analysis-results"><summary>{tr('Edit analisis / Tambah butiran', 'Edit analysis / Add details')}</summary><div className="confirmed-items"><h3>{tr('Pembetulan pilihan', 'Optional corrections')}</h3>
           {groupedItems.map((group, groupIndex) => <section className="review-group" key={`${group[0].id}-${groupIndex}`}>
-            <h4>{group[0].name.trim() || 'Unidentified waste'} <small>({group.length} possible detections)</small></h4>
-            {group.length > 1 && <p>Multiple possible occurrences are shown. Counts are provisional unless you enter a quantity.</p>}
+            <h4>{wasteName(group[0].name.trim(), language) || tr('Sisa belum dikenal pasti', 'Unidentified waste')} <small>({group.length} {tr('kemungkinan pengesanan', 'possible detections')})</small></h4>
+            {group.length > 1 && <p>{tr('Beberapa kemungkinan objek ditunjukkan. Bilangan ini sementara kecuali anda mengisi kuantiti.', 'Multiple possible occurrences are shown. Counts are provisional unless you enter a quantity.')}</p>}
             {group.map((item) => {
               const index = reviewedItems.findIndex((candidate) => candidate.id === item.id)
               return <div className="confirmed-item" key={item.id}>
-                <p><strong>{item.sourceDetectionId ? `Detection ${index + 1}` : 'Added item'}</strong>{item.originalLabel && ` · Model label: ${item.originalLabel}`}</p>
-                <div className="field"><label htmlFor={`item-name-${index}`}>Correct item label</label><input id={`item-name-${index}`} value={item.name} maxLength={150} onChange={(event) => updateItem(item.id, { name: event.target.value, material: 'Unknown', category: '', questions: [], condition_answers: {}, handlingGuidance: '', confirmationReason: null, ruleId: undefined, stationMaterialKey: null, componentRelation: isCap(event.target.value) ? 'unclear' : null })} onBlur={() => { const latest = reviewedItems.find((current) => current.id === item.id); if (latest?.name.trim()) void applyRules(latest) }} /></div>
-                <p><strong>Identified item:</strong> {item.name || 'Needs identification'} · <strong>Material:</strong> {item.material || 'Unknown'} · <strong>Category:</strong> {item.category || 'Needs Confirmation'}</p>
-                {item.status === 'waste' && item.handlingGuidance && <p><strong>Reviewed handling:</strong> {item.handlingGuidance}</p>}
-                {item.confirmationReason && <p className="field__hint">{item.confirmationReason}</p>}
-                {item.status === 'waste' && <button type="button" className="button button--secondary" disabled={ruleBusyId !== null || !item.name.trim()} onClick={() => void applyRules(item)}>{ruleBusyId === item.id ? 'Checking rules…' : 'Apply waste rules'}</button>}
-                <div className="field"><label htmlFor={`item-status-${index}`}>Include in report</label><select id={`item-status-${index}`} value={item.status} onChange={(event) => updateItem(item.id, { status: event.target.value as ReviewDisposition })}>
-                  <option value="needs_confirmation">Needs confirmation</option><option value="waste">Waste item</option>
-                  {item.sourceDetectionId && <><option value="background">Background / not waste</option><option value="removed">Remove incorrect item</option></>}
-                  {isCap(item.name) && <option value="attached_component">Attached cap (part of bottle)</option>}</select></div>
-                {isCap(item.name) && item.status !== 'background' && item.status !== 'removed' && <div className="field"><label htmlFor={`item-relation-${index}`}>Bottle cap relationship</label><select id={`item-relation-${index}`} value={item.componentRelation ?? 'unclear'} onChange={(event) => {
+                <p><strong>{item.sourceDetectionId ? `${tr('Pengesanan', 'Detection')} ${index + 1}` : tr('Item tambahan', 'Added item')}</strong>{item.originalLabel && ` · ${tr('Label model', 'Model label')}: ${item.originalLabel}`}</p>
+                <div className="field"><label htmlFor={`item-name-${index}`}>{tr('Betulkan label item', 'Correct item label')}</label><input id={`item-name-${index}`} value={item.name} maxLength={150} onChange={(event) => updateItem(item.id, { name: event.target.value, material: 'Unknown', category: '', questions: [], condition_answers: {}, handlingGuidance: '', confirmationReason: null, ruleId: undefined, stationMaterialKey: null, componentRelation: isCap(event.target.value) ? 'unclear' : null })} onBlur={() => { const latest = reviewedItems.find((current) => current.id === item.id); if (latest?.name.trim()) void applyRules(latest) }} /></div>
+                <p><strong>{tr('Item dikenal pasti', 'Identified item')}:</strong> {wasteName(item.name, language) || tr('Perlu dikenal pasti', 'Needs identification')} · <strong>{tr('Bahan', 'Material')}:</strong> {item.material || tr('Tidak diketahui', 'Unknown')} · <strong>{tr('Kategori', 'Category')}:</strong> {item.category ? categoryLabel(item.category, language) : tr('Perlu penilaian', 'Needs Confirmation')}</p>
+                {item.status === 'waste' && item.handlingGuidance && <p><strong>{tr('Panduan pengendalian', 'Reviewed handling')}:</strong> {wasteGuidance(item.handlingGuidance, language)}</p>}
+                {item.confirmationReason && <p className="field__hint">{ruleQuestion(item.confirmationReason, language)}</p>}
+                {item.status === 'waste' && <button type="button" className="button button--secondary" disabled={ruleBusyId !== null || !item.name.trim()} onClick={() => void applyRules(item)}>{ruleBusyId === item.id ? tr('Menyemak peraturan…', 'Checking rules…') : tr('Guna peraturan sisa', 'Apply waste rules')}</button>}
+                <div className="field"><label htmlFor={`item-status-${index}`}>{tr('Sertakan dalam aduan', 'Include in report')}</label><select id={`item-status-${index}`} value={item.status} onChange={(event) => updateItem(item.id, { status: event.target.value as ReviewDisposition })}>
+                  <option value="needs_confirmation">{tr('Perlu penilaian', 'Needs confirmation')}</option><option value="waste">{tr('Item sisa', 'Waste item')}</option>
+                  {item.sourceDetectionId && <><option value="background">{tr('Latar belakang / bukan sisa', 'Background / not waste')}</option><option value="removed">{tr('Buang item yang salah', 'Remove incorrect item')}</option></>}
+                  {isCap(item.name) && <option value="attached_component">{tr('Penutup terpasang pada botol', 'Attached cap (part of bottle)')}</option>}</select></div>
+                {isCap(item.name) && item.status !== 'background' && item.status !== 'removed' && <div className="field"><label htmlFor={`item-relation-${index}`}>{tr('Kedudukan penutup botol', 'Bottle cap relationship')}</label><select id={`item-relation-${index}`} value={item.componentRelation ?? 'unclear'} onChange={(event) => {
                   const relation = event.target.value as 'attached' | 'detached' | 'unclear'
                   updateItem(item.id, { componentRelation: relation, status: relation === 'attached' ? 'attached_component' : relation === 'detached' ? 'waste' : 'needs_confirmation' })
-                }}><option value="unclear">Unclear — review</option><option value="attached">Attached to bottle (do not count separately)</option><option value="detached">Detached (separate item)</option></select></div>}
-                {item.status === 'waste' && <><div className="field"><label htmlFor={`item-${index}-material`}>Material (optional correction)</label><input id={`item-${index}-material`} value={item.material === 'Unknown' ? '' : item.material} placeholder="Unknown" maxLength={150} onChange={(event) => updateItem(item.id, { material: event.target.value || 'Unknown', category: '', handlingGuidance: '', confirmationReason: null, ruleId: undefined, stationMaterialKey: null })} onBlur={() => { const latest = reviewedItems.find((current) => current.id === item.id); if (latest?.name.trim()) void applyRules(latest) }} /></div>
-                  <div className="field"><label htmlFor={`item-${index}-quantity`}>Quantity (optional, only if counted)</label><input id={`item-${index}-quantity`} type="number" min="1" max="1000" value={item.quantity ?? ''} onChange={(event) => updateItem(item.id, { quantity: event.target.value ? Number(event.target.value) : undefined })} /></div>
-                  <div className="field"><label htmlFor={`item-category-${index}`}>Category (optional correction)</label><select id={`item-category-${index}`} value={item.category} onChange={(event) => updateItem(item.id, { category: event.target.value as ConfirmedItem['category'], handlingGuidance: '', ruleId: undefined, stationMaterialKey: null })}>
-                    <option value="">Select category</option>{CATEGORIES.map((value) => <option key={value} value={value}>{value}</option>)}</select></div>
-                  {item.questions?.filter((question) => question.key !== 'material' && question.key !== 'packaging_type').map((question) => <div className="field" key={question.key}><label htmlFor={`item-${index}-${question.key}`}>{question.prompt}</label><select id={`item-${index}-${question.key}`} value={item.condition_answers?.[question.key] === undefined ? '' : String(item.condition_answers[question.key])} onChange={(event) => { const updated = { ...item, condition_answers: { ...item.condition_answers, [question.key]: event.target.value === 'true' } }; updateItem(item.id, { condition_answers: updated.condition_answers, category: '', handlingGuidance: '', confirmationReason: null, ruleId: undefined, stationMaterialKey: null }); void applyRules(updated) }}>
-                    <option value="">Select answer</option><option value="true">Yes</option><option value="false">No</option></select></div>)}
-                  {item.category === 'Hazardous Waste' && <p className="review-hazard" role="status">Hazardous waste — handle according to the reviewed guidance. Do not use an ordinary recycling station.</p>}</>}
-                {!item.sourceDetectionId && <button type="button" className="button button--secondary" onClick={() => { setReviewedItems((items) => items.filter((candidate) => candidate.id !== item.id)); if (generatedDraft) setDraftNeedsRefresh(true) }}>Remove added item</button>}
+                }}><option value="unclear">{tr('Tidak jelas — semak', 'Unclear — review')}</option><option value="attached">{tr('Terpasang pada botol (jangan kira berasingan)', 'Attached to bottle (do not count separately)')}</option><option value="detached">{tr('Terpisah (item berasingan)', 'Detached (separate item)')}</option></select></div>}
+                {item.status === 'waste' && <><div className="field"><label htmlFor={`item-${index}-material`}>{tr('Bahan (pembetulan pilihan)', 'Material (optional correction)')}</label><input id={`item-${index}-material`} value={item.material === 'Unknown' ? '' : item.material} placeholder={tr('Tidak diketahui', 'Unknown')} maxLength={150} onChange={(event) => updateItem(item.id, { material: event.target.value || 'Unknown', category: '', handlingGuidance: '', confirmationReason: null, ruleId: undefined, stationMaterialKey: null })} onBlur={() => { const latest = reviewedItems.find((current) => current.id === item.id); if (latest?.name.trim()) void applyRules(latest) }} /></div>
+                  <div className="field"><label htmlFor={`item-${index}-quantity`}>{tr('Kuantiti (pilihan, hanya jika dikira)', 'Quantity (optional, only if counted)')}</label><input id={`item-${index}-quantity`} type="number" min="1" max="1000" value={item.quantity ?? ''} onChange={(event) => updateItem(item.id, { quantity: event.target.value ? Number(event.target.value) : undefined })} /></div>
+                  <div className="field"><label htmlFor={`item-category-${index}`}>{tr('Kategori (pembetulan pilihan)', 'Category (optional correction)')}</label><select id={`item-category-${index}`} value={item.category} onChange={(event) => updateItem(item.id, { category: event.target.value as ConfirmedItem['category'], handlingGuidance: '', ruleId: undefined, stationMaterialKey: null })}>
+                    <option value="">{tr('Pilih kategori', 'Select category')}</option>{CATEGORIES.map((value) => <option key={value} value={value}>{categoryLabel(value, language)}</option>)}</select></div>
+                  {item.questions?.filter((question) => question.key !== 'material' && question.key !== 'packaging_type').map((question) => <div className="field" key={question.key}><label htmlFor={`item-${index}-${question.key}`}>{ruleQuestion(question.prompt, language)}</label><select id={`item-${index}-${question.key}`} value={item.condition_answers?.[question.key] === undefined ? '' : String(item.condition_answers[question.key])} onChange={(event) => { const updated = { ...item, condition_answers: { ...item.condition_answers, [question.key]: event.target.value === 'true' } }; updateItem(item.id, { condition_answers: updated.condition_answers, category: '', handlingGuidance: '', confirmationReason: null, ruleId: undefined, stationMaterialKey: null }); void applyRules(updated) }}>
+                    <option value="">{tr('Pilih jawapan', 'Select answer')}</option><option value="true">{tr('Ya', 'Yes')}</option><option value="false">{tr('Tidak', 'No')}</option></select></div>)}
+                  {item.category === 'Hazardous Waste' && <p className="review-hazard" role="status">{tr('Sisa ini memerlukan pengendalian khas. Ikut panduan yang disemak; jangan gunakan stesen kitar semula biasa.', 'Hazardous waste — handle according to the reviewed guidance. Do not use an ordinary recycling station.')}</p>}</>}
+                {!item.sourceDetectionId && <button type="button" className="button button--secondary" onClick={() => { setReviewedItems((items) => items.filter((candidate) => candidate.id !== item.id)); if (generatedDraft) setDraftNeedsRefresh(true) }}>{tr('Buang item tambahan', 'Remove added item')}</button>}
               </div>
             })}
           </section>)}
           {ruleError && <p role="alert">{ruleError}</p>}
-          <button type="button" className="button button--secondary" onClick={addItem}>Add missed waste item</button>
+          <button type="button" className="button button--secondary" onClick={addItem}>{tr('Tambah item sisa yang terlepas', 'Add missed waste item')}</button>
         </div>
       </details>}
       </section>
-      {(hasCurrentAnalysis || manualMode) && <section className="form-section"><div className="form-section__heading"><span>3</span><div><h2>Report draft</h2><p>A local draft is prepared after analysis. Review and edit it before submitting.</p></div></div>
-        <section className="ai-report"><div className="ai-report__heading"><div><span>Report details</span><h3>Draft and review your report</h3></div></div><div className="ai-report__editor">
-          <div className="field"><label htmlFor="report-title">Title</label><input id="report-title" value={reportDraft.title} maxLength={180} required onChange={(event) => { manuallyEditedReportFields.current.add('title'); setReportDraft((current) => ({ ...current, title: event.target.value })) }} /></div>
-          <div className="field"><label htmlFor="report-summary">Report description</label><textarea id="report-summary" value={reportDraft.summary} maxLength={4000} rows={6} required onChange={(event) => { manuallyEditedReportFields.current.add('summary'); setReportDraft((current) => ({ ...current, summary: event.target.value })) }} /></div>
-          <div className="draft-actions"><button type="button" className="button button--secondary" disabled={isDrafting} onClick={handleGenerateDraft}>{isDrafting ? 'Drafting report…' : generatedDraft ? 'Regenerate report draft' : 'Generate report draft'}</button>
-            {generatedDraft && <small>{generatedDraft.source === 'ollama' ? 'Suggested by local AI' : 'Factual template'} · Editable</small>}</div>
-          {draftError && <p role="alert">{draftError} Your edits remain available.</p>}
-          {generatedDraft && draftNeedsRefresh && <p role="status">Analysis details changed. Regenerate the draft if you want updated suggestions. Your edits will remain.</p>}
+      {(hasCurrentAnalysis || manualMode) && <section className="form-section"><div className="form-section__heading"><span>3</span><div><h2>{tr('Draf aduan', 'Report draft')}</h2><p>{tr('Draf setempat disediakan selepas analisis. Semak dan edit sebelum menghantar.', 'A local draft is prepared after analysis. Review and edit it before submitting.')}</p></div></div>
+        <section className="ai-report"><div className="ai-report__heading"><div><span>{tr('Butiran aduan', 'Report details')}</span><h3>{tr('Draf dan semak aduan anda', 'Draft and review your report')}</h3></div></div><div className="ai-report__editor">
+          <div className="field"><label htmlFor="report-title">{tr('Tajuk', 'Title')}</label><input id="report-title" value={reportDraft.title} maxLength={180} required onChange={(event) => { manuallyEditedReportFields.current.add('title'); setReportDraft((current) => ({ ...current, title: event.target.value })) }} /></div>
+          <div className="field"><label htmlFor="report-summary">{tr('Keterangan aduan', 'Report description')}</label><textarea id="report-summary" value={reportDraft.summary} maxLength={4000} rows={6} required onChange={(event) => { manuallyEditedReportFields.current.add('summary'); setReportDraft((current) => ({ ...current, summary: event.target.value })) }} /></div>
+          <div className="draft-actions"><button type="button" className="button button--secondary" disabled={isDrafting} onClick={handleGenerateDraft}>{isDrafting ? tr('Menyediakan draf…', 'Drafting report…') : generatedDraft ? tr('Jana semula draf', 'Regenerate report draft') : tr('Jana draf', 'Generate report draft')}</button>
+            {generatedDraft && <small>{generatedDraft.source === 'ollama' ? tr('Cadangan AI setempat', 'Suggested by local AI') : tr('Templat berasaskan fakta', 'Factual template')} · {tr('Boleh diedit', 'Editable')}</small>}</div>
+          {draftError && <p role="alert">{draftError} {tr('Edit anda masih disimpan.', 'Your edits remain available.')}</p>}
+          {generatedDraft && draftNeedsRefresh && <p role="status">{tr('Analisis atau bahasa telah berubah. Jana semula untuk cadangan terkini; edit anda tidak akan ditimpa.', 'Analysis or language changed. Regenerate for updated suggestions; your edits will remain.')}</p>}
           {generatedDraft && (manuallyEditedReportFields.current.has('title') || manuallyEditedReportFields.current.has('summary')) &&
-            <details className="draft-optional"><summary>View generated suggestion</summary><div className="generated-suggestion">
-              <p><strong>Title:</strong> {generatedDraft.title}</p><p><strong>Description:</strong> {generatedDraft.summary}</p>
-              {manuallyEditedReportFields.current.has('title') && <button type="button" className="button button--secondary" onClick={() => { manuallyEditedReportFields.current.delete('title'); setReportDraft((current) => ({ ...current, title: generatedDraft.title })) }}>Use suggested title</button>}
-              {manuallyEditedReportFields.current.has('summary') && <button type="button" className="button button--secondary" onClick={() => { manuallyEditedReportFields.current.delete('summary'); setReportDraft((current) => ({ ...current, summary: generatedDraft.summary })) }}>Use suggested description</button>}
+            <details className="draft-optional"><summary>{tr('Lihat cadangan yang dijana', 'View generated suggestion')}</summary><div className="generated-suggestion">
+              <p><strong>{tr('Tajuk', 'Title')}:</strong> {generatedDraft.title}</p><p><strong>{tr('Keterangan', 'Description')}:</strong> {generatedDraft.summary}</p>
+              {manuallyEditedReportFields.current.has('title') && <button type="button" className="button button--secondary" onClick={() => { manuallyEditedReportFields.current.delete('title'); setReportDraft((current) => ({ ...current, title: generatedDraft.title })) }}>{tr('Guna tajuk cadangan', 'Use suggested title')}</button>}
+              {manuallyEditedReportFields.current.has('summary') && <button type="button" className="button button--secondary" onClick={() => { manuallyEditedReportFields.current.delete('summary'); setReportDraft((current) => ({ ...current, summary: generatedDraft.summary })) }}>{tr('Guna keterangan cadangan', 'Use suggested description')}</button>}
             </div></details>}
-          <div className="draft-waste-summary"><strong>Waste summary</strong><p>{reportGroups.map(groupDisplayName).join(', ') || 'Unidentified waste'} · {applicableCategories.join(', ') || 'Classification needs assessment'}</p></div>
-          <details className="draft-optional"><summary>Additional notes (optional)</summary><div className="field"><label htmlFor="report-user-description">Your notes</label><textarea id="report-user-description" value={userDescription} maxLength={1000} rows={3} onChange={(event) => { setUserDescription(event.target.value); if (generatedDraft) setDraftNeedsRefresh(true) }} /><p className="field__hint">Notes can be included if you regenerate the draft.</p></div></details>
-          <details className="draft-optional"><summary>Additional report details</summary><div className="draft-optional__fields">
-            {([['waste_identified', 'Waste identified', 2000], ['recommended_action', 'Recommended action', 2000], ['environmental_concern', 'Environmental concern', 2000]] as const).map(([key, label, maxLength]) => <div className="field" key={key}><label htmlFor={`report-${key}`}>{label}</label><textarea id={`report-${key}`} value={reportDraft[key]} maxLength={maxLength} rows={3} required onChange={(event) => { manuallyEditedReportFields.current.add(key); setReportDraft((current) => ({ ...current, [key]: event.target.value })) }} /></div>)}
+          <div className="draft-waste-summary"><strong>{tr('Ringkasan sisa', 'Waste summary')}</strong><p>{reportGroups.map(group => wasteName(groupDisplayName(group), language)).join(', ') || tr('Sisa belum dikenal pasti', 'Unidentified waste')} · {applicableCategories.map(value => categoryLabel(value, language)).join(', ') || tr('Pengelasan memerlukan penilaian', 'Classification needs assessment')}</p></div>
+          <details className="draft-optional"><summary>{tr('Nota tambahan (pilihan)', 'Additional notes (optional)')}</summary><div className="field"><label htmlFor="report-user-description">{tr('Nota anda', 'Your notes')}</label><textarea id="report-user-description" value={userDescription} maxLength={1000} rows={3} onChange={(event) => { setUserDescription(event.target.value); if (generatedDraft) setDraftNeedsRefresh(true) }} /><p className="field__hint">{tr('Nota boleh dimasukkan apabila anda menjana semula draf.', 'Notes can be included if you regenerate the draft.')}</p></div></details>
+          <details className="draft-optional"><summary>{tr('Butiran aduan tambahan', 'Additional report details')}</summary><div className="draft-optional__fields">
+            {([['waste_identified', tr('Sisa dikenal pasti', 'Waste identified'), 2000], ['recommended_action', tr('Tindakan dicadangkan', 'Recommended action'), 2000], ['environmental_concern', tr('Kebimbangan alam sekitar', 'Environmental concern'), 2000]] as const).map(([key, label, maxLength]) => <div className="field" key={key}><label htmlFor={`report-${key}`}>{label}</label><textarea id={`report-${key}`} value={reportDraft[key]} maxLength={maxLength} rows={3} required onChange={(event) => { manuallyEditedReportFields.current.add(key); setReportDraft((current) => ({ ...current, [key]: event.target.value })) }} /></div>)}
           </div></details>
         </div></section></section>}
-      {(hasCurrentAnalysis || manualMode) && <section className="form-section" aria-label="Waste location"><div className="form-section__heading"><span>4</span><div><h2>Waste location</h2><p>Choose where the waste was found before submitting.</p></div></div>
-        {!locationPickerOpen && <div className="report-location-summary" role="status">{selectedLocation && <p><strong>{selectedLocation.address}</strong>{siteNotes && <><br />Landmark: {siteNotes}</>}</p>}
-          <button ref={locationTrigger} type="button" className="button button--secondary" onClick={() => openLocationPicker()}>{selectedLocation ? 'Edit location' : 'Choose location'}</button></div>}
+      {(hasCurrentAnalysis || manualMode) && <section className="form-section" aria-label={tr('Lokasi sisa', 'Waste location')}><div className="form-section__heading"><span>4</span><div><h2>{tr('Lokasi sisa', 'Waste location')}</h2><p>{tr('Pilih lokasi sisa ditemui sebelum menghantar.', 'Choose where the waste was found before submitting.')}</p></div></div>
+        {!locationPickerOpen && <div className="report-location-summary" role="status">{selectedLocation && <p><strong>{selectedLocation.address}</strong>{siteNotes && <><br />{tr('Tanda tempat', 'Landmark')}: {siteNotes}</>}</p>}
+          <button ref={locationTrigger} type="button" className="button button--secondary" onClick={() => openLocationPicker()}>{selectedLocation ? tr('Edit lokasi', 'Edit location') : tr('Pilih lokasi', 'Choose location')}</button></div>}
         {locationError && <p role="alert" className="field__error">{locationError}</p>}
-        {locationPickerOpen && <div ref={locationSearch} className="report-location-editor"><LocationPicker value={draftLocation} confirmed={false} incidentHint showCoordinates={false} note={draftNote} onNoteChange={setDraftNote} confirmLabel="Confirm location" onCancel={closeLocationPicker} onChange={setDraftLocation} onConfirm={() => {
+        {locationPickerOpen && <div ref={locationSearch} className="report-location-editor"><LocationPicker value={draftLocation} confirmed={false} incidentHint showCoordinates={false} note={draftNote} onNoteChange={setDraftNote} confirmLabel={tr('Sahkan lokasi', 'Confirm location')} onCancel={closeLocationPicker} onChange={setDraftLocation} onConfirm={() => {
           if (!draftLocation) return
           setSelectedLocation(draftLocation); setSiteNotes(draftNote); setLocationError(''); setSubmissionError(''); closeLocationPicker()
         }} /></div>}
       </section>}
-      {(hasCurrentAnalysis || manualMode) && selectedLocation && <section className="form-section"><div className="form-section__heading"><span>5</span><div><h2>Final review</h2><p>Review the incident before submission.</p></div></div>
-        <p>Primary review status: <strong>{category === 'Needs Confirmation' ? 'No waste category established' : category}</strong>. Identified categories: {applicableCategories.join(', ') || 'No category established yet'}.</p>
-        {applicableCategories.includes('Hazardous Waste') && <p className="review-hazard" role="status">Hazardous item present. Keep a safe distance and follow the reviewed handling guidance.</p>}
+      {(hasCurrentAnalysis || manualMode) && selectedLocation && <section className="form-section"><div className="form-section__heading"><span>5</span><div><h2>{tr('Semakan akhir', 'Final review')}</h2><p>{tr('Semak aduan sebelum dihantar.', 'Review the incident before submission.')}</p></div></div>
+        <p>{tr('Status semakan utama', 'Primary review status')}: <strong>{category === 'Needs Confirmation' ? tr('Kategori sisa belum ditetapkan', 'No waste category established') : categoryLabel(category, language)}</strong>. {tr('Kategori dikenal pasti', 'Identified categories')}: {applicableCategories.map(value => categoryLabel(value, language)).join(', ') || tr('Belum ada kategori', 'No category established yet')}.</p>
+        {applicableCategories.includes('Hazardous Waste') && <p className="review-hazard" role="status">{tr('Item yang memerlukan pengendalian khas dikesan. Kekalkan jarak selamat dan rujuk panduan yang disemak.', 'Hazardous item present. Keep a safe distance and follow the reviewed handling guidance.')}</p>}
       </section>}
-      <div className="form-actions">{submissionError && <div className="analysis-error form-actions__error" role="alert"><AlertCircle size={19} /><div><strong>Report not submitted</strong><p>{submissionError}</p></div></div>}
-        <p><ShieldCheck size={17} /> Your report is shared only with authorised response staff.</p>
+      <div className="form-actions">{submissionError && <div className="analysis-error form-actions__error" role="alert"><AlertCircle size={19} /><div><strong>{tr('Aduan belum dihantar', 'Report not submitted')}</strong><p>{submissionError}</p></div></div>}
+        <p><ShieldCheck size={17} /> {tr('Aduan anda hanya dikongsi dengan petugas yang diberi kuasa.', 'Your report is shared only with authorised response staff.')}</p>
         <button className="button button--primary" type="submit" disabled={isAnalyzing || isSubmitting || !selectedFile || (!hasCurrentAnalysis && !manualMode) || !selectedLocation}>
-          {isSubmitting ? 'Submitting report' : 'Submit report'} {isSubmitting ? <LoaderCircle className="spin" size={17} /> : <Check size={17} />}</button></div>
-    </form><aside className="report-guidance"><div className="guidance-block guidance-block--warning"><AlertTriangle size={21} /><div><h2>Stay at a safe distance</h2><p>Do not touch chemicals, sharp objects, smoke, or unknown containers. Contact emergency services for immediate danger.</p></div></div>
-      <div className="guidance-block"><Info size={21} /><div><h2>A useful photo includes</h2><ul><li>The full waste pile</li><li>A nearby landmark or road</li><li>Any access obstruction</li></ul></div></div>
+          {isSubmitting ? tr('Menghantar aduan', 'Submitting report') : tr('Hantar aduan', 'Submit report')} {isSubmitting ? <LoaderCircle className="spin" size={17} /> : <Check size={17} />}</button></div>
+    </form><aside className="report-guidance"><div className="guidance-block guidance-block--warning"><AlertTriangle size={21} /><div><h2>{tr('Kekalkan jarak selamat', 'Stay at a safe distance')}</h2><p>{tr('Jangan sentuh bahan kimia, objek tajam, asap atau bekas yang tidak diketahui. Hubungi perkhidmatan kecemasan jika terdapat bahaya segera.', 'Do not touch chemicals, sharp objects, smoke, or unknown containers. Contact emergency services for immediate danger.')}</p></div></div>
+      <div className="guidance-block"><Info size={21} /><div><h2>{tr('Foto yang berguna menunjukkan', 'A useful photo includes')}</h2><ul><li>{tr('Keseluruhan timbunan sisa', 'The full waste pile')}</li><li>{tr('Tanda tempat atau jalan berdekatan', 'A nearby landmark or road')}</li><li>{tr('Halangan akses, jika ada', 'Any access obstruction')}</li></ul></div></div>
     </aside></div></div></section>
 }

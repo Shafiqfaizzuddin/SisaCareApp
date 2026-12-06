@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReportLocation } from '../types'
 import { SubmitReportPage } from './SubmitReportPage'
+import { LanguageProvider } from '../features/language/LanguageProvider'
+import { LanguageToggle } from '../components/common/LanguageToggle'
 
 const mocks = vi.hoisted(() => ({ analyze: vi.fn(), draft: vi.fn(), submit: vi.fn(), classify: vi.fn(), refresh: vi.fn() }))
 vi.mock('../features/authentication/useRole', () => ({ useRole: () => ({ role: 'user', user: { id: 'person-1' }, refreshMemberData: mocks.refresh }) }))
@@ -58,6 +60,23 @@ async function start() {
 }
 
 describe('streamlined waste report', () => {
+  it('starts in Malay and completes an automatic draft in the selected language after a switch', async () => {
+    window.localStorage.removeItem('sisacare-language')
+    let resolveFirst: (value: typeof draft) => void = () => undefined
+    mocks.draft.mockImplementationOnce(() => new Promise<typeof draft>(resolve => { resolveFirst = resolve }))
+      .mockResolvedValueOnce({ ...draft, title: 'English report draft' })
+    render(<LanguageProvider><MemoryRouter><LanguageToggle /><SubmitReportPage /></MemoryRouter></LanguageProvider>)
+    await userEvent.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File(['photo'], 'waste.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => expect(mocks.draft).toHaveBeenCalledTimes(1))
+    expect(mocks.draft.mock.calls[0][0].locale).toBe('ms')
+    await userEvent.click(screen.getByRole('button', { name: 'EN' }))
+    resolveFirst(draft)
+    await waitFor(() => expect(mocks.draft).toHaveBeenCalledTimes(2))
+    expect(mocks.draft.mock.calls[1][0].locale).toBe('en')
+    await waitFor(() => expect((screen.getByRole('textbox', { name: 'Title' }) as HTMLInputElement).value).toBe('English report draft'))
+  })
+
   it('drafts automatically once, keeps mixed categories, and needs no item confirmation', async () => {
     await start()
     expect(mocks.analyze).toHaveBeenCalledTimes(1)
@@ -129,7 +148,7 @@ describe('streamlined waste report', () => {
     await userEvent.type(label, 'Aerosol Can')
     await userEvent.tab()
     await waitFor(() => expect(mocks.classify).toHaveBeenCalledWith('Aerosol Can', 'Unknown', {}))
-    expect(screen.getByText(/Regenerate the draft if you want updated suggestions/)).toBeTruthy()
+    expect(screen.getByText(/Regenerate for updated suggestions/)).toBeTruthy()
   })
 
   it('does not overwrite a typed title on regeneration', async () => {

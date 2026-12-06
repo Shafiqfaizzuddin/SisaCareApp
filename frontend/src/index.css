@@ -4906,3 +4906,26 @@ a:focus-visible {
   .staff-grant-form .field, .staff-grant-form .button { flex-basis: 100%; }
   .staff-grant-actions { width: 100%; }
 }
+
+/* Compact language control shared by public, staff, admin, and auth screens. */
+.language-toggle { display: inline-flex; flex: 0 0 auto; gap: 2px; padding: 3px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); }
+.language-toggle button { min-width: 35px; min-height: 34px; padding: 4px 6px; border: 0; border-radius: 5px; color: var(--ink-muted); background: transparent; font: inherit; font-size: .74rem; font-weight: 800; cursor: pointer; }
+.language-toggle button[aria-pressed='true'] { color: #fff; background: #276747; }
+.language-toggle button:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+.public-header__inner > .language-toggle { background: #183829; border-color: #42614f; }
+.public-header__inner > .language-toggle button { color: #eef5f0; }
+.public-header__inner > .language-toggle button[aria-pressed='true'] { background: #357f56; }
+.admin-topbar > .language-toggle { margin-left: auto; }
+.admin-topbar > .theme-toggle { margin-left: 0; }
+.login-page > .language-toggle { position: absolute; z-index: 3; top: 18px; right: 70px; }
+@media (max-width: 820px) {
+  .public-header__inner { gap: 10px; }
+  .public-header__inner > .language-toggle { margin-left: auto; }
+  .public-header__inner > .theme-toggle { margin-left: 0; }
+}
+@media (max-width: 480px) {
+  .public-header__inner .brand__name { font-size: 1rem; }
+  .admin-topbar { gap: 8px; }
+  .admin-topbar > .language-toggle { margin-left: auto; }
+  .admin-topbar > .theme-toggle { margin-right: 0; }
+}

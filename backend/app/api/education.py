@@ -28,7 +28,11 @@ class ArticleInput(BaseModel):
     title: str = Field(min_length=1, max_length=160)
     summary: str = Field(min_length=1, max_length=500)
     body: str = Field(min_length=1, max_length=6000)
+    title_ms: str | None = Field(default=None, max_length=160)
+    summary_ms: str | None = Field(default=None, max_length=500)
+    body_ms: str | None = Field(default=None, max_length=6000)
     image_alt: str = Field(default="", max_length=250)
+    image_alt_ms: str | None = Field(default=None, max_length=250)
     published: bool = True
     sort_order: int = Field(default=0, ge=0, le=10000)
 
@@ -43,6 +47,11 @@ class ArticleInput(BaseModel):
         if not value:
             raise ValueError("This field cannot be blank.")
         return value
+
+    @field_validator("title_ms", "summary_ms", "body_ms", "image_alt_ms")
+    @classmethod
+    def optional_malay(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
 
 
 def _image_dir() -> Path:
@@ -66,7 +75,7 @@ async def create_article(
     article: ArticleInput,
     _admin: Annotated[AuthenticatedUser, Depends(require_admin_user)],
 ) -> dict[str, object]:
-    result = await run_in_threadpool(education.save_article, article.model_dump())
+    result = await run_in_threadpool(education.save_article, article.model_dump(exclude_unset=True))
     assert result is not None
     return result
 
@@ -77,7 +86,7 @@ async def update_article(
     article: ArticleInput,
     _admin: Annotated[AuthenticatedUser, Depends(require_admin_user)],
 ) -> dict[str, object]:
-    result = await run_in_threadpool(education.save_article, article.model_dump(), article_id)
+    result = await run_in_threadpool(education.save_article, article.model_dump(exclude_unset=True), article_id)
     if result is None:
         raise HTTPException(status_code=404, detail="Article not found.")
     return result

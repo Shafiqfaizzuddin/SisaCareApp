@@ -38,6 +38,39 @@ def test_local_structured_request_uses_only_confirmed_facts() -> None:
     assert result["waste_identified"] == "Plastic Bottle"
 
 
+def test_malay_draft_uses_shared_waste_name_and_factual_template() -> None:
+    with _client(lambda _request: httpx.Response(503)) as client:
+        result = draft_confirmed_report(ITEMS, locale="ms", client=client)
+    assert result["source"] == "template"
+    assert result["title"] == "Botol Plastik — Aduan Sisa"
+    assert "kemungkinan Botol Plastik" in result["summary"]
+    assert "Sisa Boleh Kitar Semula" in result["summary"]
+    assert "lokasi" not in result["summary"].lower()
+    assert "Semak" in result["recommended_action"]
+    assert "Keep separate" not in result["recommended_action"]
+
+
+def test_every_rule_guidance_has_a_malay_translation() -> None:
+    from app.services.ai.waste_rules import load_rules
+    translated = confirmed_report_draft._malay_guidance()
+    rules, _ = load_rules()
+    for rule in rules.values():
+        assert rule["handling_guidance"] in translated
+        if rule.get("hazardous_handling_guidance"):
+            assert rule["hazardous_handling_guidance"] in translated
+
+
+def test_malay_model_cannot_add_volume_or_urgency() -> None:
+    for claim in ("Botol Plastik memerlukan lori dan tindakan kritikal.",
+                  "Botol Plastik berada berdekatan sekolah.",
+                  "Botol Plastik mengandungi bahan kimia."):
+        invented = json.dumps({"title": "Botol Plastik — Aduan Sisa", "description": claim})
+        with _client(lambda _request: httpx.Response(200, json={"done": True, "response": invented})) as client:
+            result = draft_confirmed_report(ITEMS, locale="ms", client=client)
+        assert result["source"] == "template"
+        assert claim not in result["summary"]
+
+
 def test_malformed_and_invented_model_claims_fall_back_to_facts() -> None:
     for response_text in ("not json", json.dumps({"title": "Sofa on fire", "description": "Plastic Bottle waste was reported."}),
                           json.dumps({"title": "Municipal Waste Report", "description": "Plastic Bottle waste was reported."}),

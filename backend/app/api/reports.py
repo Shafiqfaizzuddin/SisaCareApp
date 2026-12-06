@@ -92,6 +92,7 @@ class ReviewedDetection(BaseModel):
 
 
 class ReportDraftRequest(BaseModel):
+    locale: Literal["ms", "en"] = "en"
     analysis_id: str | None = Field(default=None, min_length=1, max_length=64)
     confirmed_items: list[ConfirmedWasteItem] = Field(max_length=100)
     reviewed_detections: list[ReviewedDetection] = Field(max_length=200)
@@ -117,6 +118,7 @@ async def generate_report_draft(
             draft_confirmed_report, reviewed["final_confirmed_items"] if reviewed else facts["confirmed_items"],
             user_description=request.user_description,
             confirmed_address=request.confirmed_address,
+            locale=request.locale,
         )
     except DraftNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

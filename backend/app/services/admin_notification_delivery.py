@@ -41,33 +41,39 @@ def build_admin_email(event: dict, settings: Settings) -> EmailMessage:
     if not sender or not parseaddr(sender)[1]:
         raise ValueError('Administrator SMTP sender is invalid.')
     headline, transition = _labels(event)
+    headline_ms = ('Aduan baharu dihantar' if event['new_status'] == 'submitted'
+                   else 'Penugasan dikemas kini' if event['previous_status'] == event['new_status'] == 'assigned'
+                   else 'Status aduan dikemas kini')
     url = report_url(event, settings)
     reference = str(event['reference']).replace('\r', ' ').replace('\n', ' ')
     title = str(event['title'])
     category = str(event['category'])
     event_at = str(event['event_at'])
     safe = {name: html.escape(value, quote=True) for name, value in {
-        'headline': headline, 'transition': transition, 'reference': reference,
+        'headline': headline, 'headline_ms': headline_ms, 'transition': transition, 'reference': reference,
         'title': title, 'category': category, 'event_at': event_at, 'url': url,
     }.items()}
-    body = f'''<!doctype html><html lang="en"><head><meta charset="utf-8"></head>
+    body = f'''<!doctype html><html lang="ms"><head><meta charset="utf-8"></head>
 <body style="margin:0;padding:24px 12px;background:#edf3ee;font-family:Arial,sans-serif;color:#173327">
 <table role="presentation" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;margin:auto;background:#fff;border:1px solid #d1ddd4;border-radius:12px">
-<tr><td style="padding:24px 30px;background:#123b29;color:#fff;font-size:20px;font-weight:bold">SisaCare.AI · Administrator alert</td></tr>
-<tr><td style="padding:30px"><h1 style="margin:0 0 12px;font-size:23px">{safe['headline']}</h1>
-<p style="color:#46564d;line-height:1.6">A report event is ready for your review. Sign in to view the current report and its status history.</p>
+<tr><td style="padding:24px 30px;background:#123b29;color:#fff;font-size:20px;font-weight:bold">SisaCare.AI · Makluman pentadbir / Administrator alert</td></tr>
+<tr><td style="padding:30px"><h1 style="margin:0 0 12px;font-size:23px">{safe['headline_ms']}</h1>
+<p style="color:#46564d;line-height:1.6">Peristiwa aduan menunggu semakan anda. Log masuk untuk melihat aduan dan sejarah statusnya.</p>
+<p lang="en" style="color:#607568;line-height:1.6">{safe['headline']}. A report event is ready for your review. Sign in to view the current report and its status history.</p>
 <table role="presentation" style="width:100%;border-top:1px solid #d1ddd4;border-bottom:1px solid #d1ddd4;padding:12px 0">
-<tr><td style="padding:6px 0">Reference</td><td><strong>{safe['reference']}</strong></td></tr>
+<tr><td style="padding:6px 0">Rujukan / Reference</td><td><strong>{safe['reference']}</strong></td></tr>
 <tr><td style="padding:6px 0">Status</td><td><strong>{safe['transition']}</strong></td></tr>
-<tr><td style="padding:6px 0">Report</td><td>{safe['title']}</td></tr>
-<tr><td style="padding:6px 0">Category</td><td>{safe['category']}</td></tr>
-<tr><td style="padding:6px 0">Event time</td><td>{safe['event_at']}</td></tr></table>
-<p style="margin:28px 0"><a href="{safe['url']}" style="display:inline-block;padding:13px 20px;border-radius:7px;background:#276747;color:#fff;text-decoration:none;font-weight:bold">Open report</a></p>
-<p style="color:#6a7b70;font-size:13px">This operational alert contains no reporter details or private images. The link requires administrator sign-in.</p>
+<tr><td style="padding:6px 0">Aduan / Report</td><td>{safe['title']}</td></tr>
+<tr><td style="padding:6px 0">Kategori / Category</td><td>{safe['category']}</td></tr>
+<tr><td style="padding:6px 0">Masa peristiwa / Event time</td><td>{safe['event_at']}</td></tr></table>
+<p style="margin:28px 0"><a href="{safe['url']}" style="display:inline-block;padding:13px 20px;border-radius:7px;background:#276747;color:#fff;text-decoration:none;font-weight:bold">Buka aduan / Open report</a></p>
+<p style="color:#6a7b70;font-size:13px">Makluman ini tidak mengandungi maklumat pelapor atau imej peribadi. Pautan memerlukan log masuk pentadbir.<br><span lang="en">This operational alert contains no reporter details or private images. The link requires administrator sign-in.</span></p>
 </td></tr></table></body></html>'''
-    plain = (f'SisaCare.AI administrator alert\n\n{headline}\n\nReference: {reference}\n'
-             f'Status: {transition}\nReport: {title}\nCategory: {category}\nEvent time: {event_at}\n\n'
-             f'Open report: {url}\n\nSign in as an administrator to review the latest status.\n')
+    plain = (f'SisaCare.AI · Makluman pentadbir / Administrator alert\n\n{headline_ms} / {headline}\n\n'
+             f'Rujukan / Reference: {reference}\nStatus: {transition}\nAduan / Report: {title}\n'
+             f'Kategori / Category: {category}\nMasa peristiwa / Event time: {event_at}\n\n'
+             f'Buka aduan / Open report: {url}\n\nLog masuk sebagai pentadbir untuk menyemak status terkini.\n'
+             'Sign in as an administrator to review the latest status.\n')
     message = EmailMessage()
     message['From'] = sender
     message['To'] = event['recipient']

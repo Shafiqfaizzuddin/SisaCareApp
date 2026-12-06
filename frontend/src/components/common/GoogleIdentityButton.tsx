@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { googleClientId, loadGoogleIdentity } from '../../features/authentication/google'
+import { useLanguage } from '../../features/language/LanguageProvider'
 
 interface GoogleIdentityButtonProps {
   onCredential: (credential: string) => Promise<void>
@@ -18,6 +19,7 @@ function GoogleMark() {
 }
 
 export function GoogleIdentityButton({ onCredential, onError, text = 'continue_with', disabled = false }: GoogleIdentityButtonProps) {
+  const { language, tr } = useLanguage()
   const container = useRef<HTMLDivElement>(null)
   const activeRequest = useRef(false)
   const disabledRef = useRef(disabled)
@@ -63,7 +65,7 @@ export function GoogleIdentityButton({ onCredential, onError, text = 'continue_w
         renderedWidth = width
         container.current.replaceChildren()
         window.google.accounts.id.renderButton(container.current, {
-          theme: 'outline', size: 'large', text, width,
+          theme: 'outline', size: 'large', text, width, locale: language,
         })
       }
       render()
@@ -93,12 +95,12 @@ export function GoogleIdentityButton({ onCredential, onError, text = 'continue_w
       widgetObserver?.disconnect()
       resizeObserver?.disconnect()
     }
-  }, [retry, text])
+  }, [retry, text, language])
 
   if (!googleClientId) {
     return <button className="google-sign-in google-sign-in--fallback" type="button" disabled={disabled}
       onClick={() => onError('Google sign-in is temporarily unavailable.')}>
-      <GoogleMark /> Continue with Google
+      <GoogleMark /> {tr('Teruskan dengan Google', 'Continue with Google')}
     </button>
   }
   return <div className={`google-sign-in${disabled || loading ? ' google-sign-in--disabled' : ''}`}
@@ -108,7 +110,7 @@ export function GoogleIdentityButton({ onCredential, onError, text = 'continue_w
     {widgetState !== 'ready' && <button type="button" className="google-sign-in google-sign-in--fallback"
       disabled={disabled || widgetState === 'loading'}
       onClick={() => setRetry((value) => value + 1)}>
-      <GoogleMark /> {widgetState === 'loading' ? 'Loading Google sign-in...' : 'Retry Google sign-in'}
+      <GoogleMark /> {widgetState === 'loading' ? tr('Memuatkan log masuk Google...', 'Loading Google sign-in...') : tr('Cuba log masuk Google lagi', 'Retry Google sign-in')}
     </button>}
   </div>
 }

@@ -72,6 +72,7 @@ export interface ReportSummary {
   category: WasteCategory
   location: string
   submittedAt: string
+  submittedAtRaw?: string
   status: ReportStatus
   confidence: number | null
   description: string

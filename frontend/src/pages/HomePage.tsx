@@ -7,38 +7,40 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useLanguage } from '../features/language/LanguageProvider'
 
 const cleanupImage =
   'https://images.unsplash.com/photo-1758599668924-02f56a9aacc2?auto=format&fit=crop&w=1400&q=82'
 
 export function HomePage() {
+  const { tr } = useLanguage()
   return (
     <>
       <section className="home-hero">
         <div className="container home-hero__grid">
           <div className="home-hero__content">
-            <p className="eyebrow">Community waste reporting</p>
-            <h1>Report illegal dumping. Protect your neighbourhood.</h1>
+            <p className="eyebrow">{tr('Aduan sisa komuniti', 'Community waste reporting')}</p>
+            <h1>{tr('Laporkan sisa. Pelihara kawasan kejiranan anda.', 'Report waste. Protect your neighbourhood.')}</h1>
             <p className="home-hero__lead">
-              Send clear evidence and location details to help local staff assess
-              waste sites and coordinate a faster response.
+              {tr('Sertakan foto dan lokasi yang jelas supaya petugas dapat menilai aduan dan merancang tindakan susulan.',
+                'Send clear photos and location details to help staff assess the site and plan a response.')}
             </p>
             <div className="home-hero__actions">
               <Link className="button button--primary" to="/report">
                 <Camera size={18} />
-                Report waste
+                {tr('Lapor sisa', 'Report waste')}
               </Link>
               <Link className="button button--secondary" to="/education">
-                Learn what to report
+                {tr('Ketahui cara membuat aduan', 'Learn what to report')}
                 <ArrowRight size={17} />
               </Link>
             </div>
             <div className="home-hero__assurance">
               <span>
-                <ShieldCheck size={17} /> Secure reporting
+                <ShieldCheck size={17} /> {tr('Aduan selamat', 'Secure reporting')}
               </span>
               <span>
-                <Clock3 size={17} /> Takes about 3 minutes
+                <Clock3 size={17} /> {tr('Hanya beberapa minit', 'Takes a few minutes')}
               </span>
             </div>
           </div>
@@ -46,15 +48,16 @@ export function HomePage() {
           <figure className="home-hero__visual">
             <img
               src={cleanupImage}
-              alt="Volunteers collecting litter together near a shoreline"
+              alt={tr('Sukarelawan mengutip sampah bersama di tepi pantai', 'Volunteers collecting litter together near a shoreline')}
             />
             <figcaption>
               <span className="home-hero__visual-icon">
                 <CheckCircle2 size={18} />
               </span>
               <span>
-                <strong>Community action starts with a clear report</strong>
-                Photos and accurate locations help staff prioritise safely.
+                <strong>{tr('Tindakan komuniti bermula dengan aduan yang jelas', 'Community action starts with a clear report')}</strong>
+                {tr('Foto dan lokasi yang tepat membantu petugas menilai keadaan dengan selamat.',
+                  'Photos and accurate locations help staff assess the situation safely.')}
               </span>
             </figcaption>
           </figure>
@@ -65,12 +68,12 @@ export function HomePage() {
         <div className="container">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">A clearer response</p>
-              <h2>Three steps from sighting to action</h2>
+              <p className="eyebrow">{tr('Tindakan yang lebih jelas', 'A clearer response')}</p>
+              <h2>{tr('Tiga langkah daripada penemuan kepada tindakan', 'Three steps from sighting to action')}</h2>
             </div>
             <p>
-              Good evidence helps response staff understand the site before they
-              arrive.
+              {tr('Maklumat yang jelas membantu petugas memahami lokasi sebelum tiba.',
+                'Clear information helps response staff understand the site before they arrive.')}
             </p>
           </div>
           <div className="process-grid">
@@ -79,24 +82,24 @@ export function HomePage() {
               <div className="process-card__icon">
                 <Camera size={21} />
               </div>
-              <h3>Capture the site</h3>
-              <p>Take a clear photo from a safe distance without moving any waste.</p>
+              <h3>{tr('Ambil foto lokasi', 'Capture the site')}</h3>
+              <p>{tr('Ambil foto yang jelas dari jarak selamat tanpa mengalihkan sisa.', 'Take a clear photo from a safe distance without moving any waste.')}</p>
             </article>
             <article className="process-card">
               <span>02</span>
               <div className="process-card__icon process-card__icon--amber">
                 <MapPin size={21} />
               </div>
-              <h3>Confirm the location</h3>
-              <p>Add an address or landmark so the assigned staff member can find it.</p>
+              <h3>{tr('Sahkan lokasi', 'Confirm the location')}</h3>
+              <p>{tr('Berikan alamat atau tanda tempat supaya petugas dapat mencari lokasi.', 'Add an address or landmark so staff can find the site.')}</p>
             </article>
             <article className="process-card">
               <span>03</span>
               <div className="process-card__icon process-card__icon--blue">
                 <CheckCircle2 size={21} />
               </div>
-              <h3>Track the response</h3>
-              <p>Keep your reference number to check progress after submission.</p>
+              <h3>{tr('Jejaki tindakan', 'Track the response')}</h3>
+              <p>{tr('Simpan nombor rujukan untuk menyemak perkembangan aduan.', 'Keep your reference number to check progress after submission.')}</p>
             </article>
           </div>
         </div>
@@ -105,15 +108,15 @@ export function HomePage() {
       <section className="section section--muted">
         <div className="container action-band">
           <div>
-            <p className="eyebrow">Not sure what you found?</p>
-            <h2>Identify waste before you approach it.</h2>
+            <p className="eyebrow">{tr('Tidak pasti tentang sisa itu?', 'Not sure what you found?')}</p>
+            <h2>{tr('Kenali sisa sebelum mendekatinya.', 'Identify waste before you approach it.')}</h2>
             <p>
-              Learn the common categories and when unknown materials should be
-              left for trained personnel.
+              {tr('Ketahui kategori umum dan bila bahan yang tidak diketahui perlu diserahkan kepada petugas terlatih.',
+                'Learn the common categories and when unknown materials should be left for trained personnel.')}
             </p>
           </div>
           <Link className="button button--secondary" to="/education">
-            Open waste guide
+            {tr('Buka panduan sisa', 'Open waste guide')}
             <ArrowRight size={17} />
           </Link>
         </div>

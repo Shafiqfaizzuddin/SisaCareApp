@@ -3,6 +3,8 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Brand } from '../components/common/Brand'
 import { ThemeToggle } from '../components/common/ThemeToggle'
+import { LanguageToggle } from '../components/common/LanguageToggle'
+import { useLanguage } from '../features/language/LanguageProvider'
 import { useRole } from '../features/authentication/useRole'
 import { supabaseClient } from '../lib/supabase'
 
@@ -23,6 +25,7 @@ const EMPTY_FIELDS: SignupFields = {
 export function UserSignupPage() {
   const navigate = useNavigate()
   const { signUp } = useRole()
+  const { tr } = useLanguage()
   const [fields, setFields] = useState(EMPTY_FIELDS)
   const [signupError, setSignupError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -92,14 +95,14 @@ export function UserSignupPage() {
         <Brand />
         <div>
           <span className="login-context__icon"><UserPlus size={25} /></span>
-          <p className="eyebrow">Join SisaCare</p>
-          <h1>Make your community reports count.</h1>
+          <p className="eyebrow">{tr('Sertai SisaCare', 'Join SisaCare')}</p>
+          <h1>{tr('Aduan anda membantu komuniti.', 'Make your community reports count.')}</h1>
           <p>
-            Create a community account to submit reports and follow their progress.
+            {tr('Daftar akaun komuniti untuk menghantar aduan dan menjejaki perkembangannya.', 'Create a community account to submit reports and follow their progress.')}
           </p>
         </div>
         <p className="login-context__footer">
-          Reports are reviewed by a municipal administrator.
+          {tr('Aduan akan disemak oleh pentadbir.', 'Reports are reviewed by an administrator.')}
         </p>
       </section>
 
@@ -107,39 +110,39 @@ export function UserSignupPage() {
         <div className="login-form-wrap">
           <Link className="back-link" to="/">
             <ArrowLeft size={16} />
-            Back to public site
+            {tr('Kembali ke laman awam', 'Back to public site')}
           </Link>
 
           {confirmationEmail ? (
             <div className="signup-confirmation" role="status">
               <span><MailCheck size={24} /></span>
-              <h2>Check your email</h2>
+              <h2>{tr('Semak e-mel anda', 'Check your email')}</h2>
               <p>
-                Check <strong>{confirmationEmail}</strong> for a verification link.
-                Open it to confirm your address, then sign in.
+                {tr('Semak pautan pengesahan di', 'Check')} <strong>{confirmationEmail}</strong>.
+                {tr(' Buka pautan itu untuk mengesahkan alamat e-mel, kemudian log masuk.', ' Open the link to confirm your address, then sign in.')}
               </p>
               <button className="member-login-card__resend" type="button" onClick={() => void resendConfirmation()}
-                disabled={isResending}>{isResending ? 'Sending...' : 'Resend verification email'}</button>
+                disabled={isResending}>{isResending ? tr('Menghantar...', 'Sending...') : tr('Hantar semula e-mel pengesahan', 'Resend verification email')}</button>
               {resendStatus && <p role="status">{resendStatus}</p>}
               <Link className="button button--primary button--full" to="/login">
-                Continue to sign in
+                {tr('Teruskan ke log masuk', 'Continue to sign in')}
               </Link>
             </div>
           ) : (
             <>
               <div className="login-heading">
                 <span><UserPlus size={21} /></span>
-                <h2>Create community account</h2>
-                <p>Register to submit and track community waste reports.</p>
+                <h2>{tr('Daftar akaun komuniti', 'Create community account')}</h2>
+                <p>{tr('Daftar untuk menghantar dan menjejaki aduan sisa komuniti.', 'Register to submit and track community waste reports.')}</p>
               </div>
               <form onSubmit={handleSubmit}>
                 <div className="field">
-                  <label htmlFor="signup-name">Full name</label>
+                  <label htmlFor="signup-name">{tr('Nama penuh', 'Full name')}</label>
                   <input
                     id="signup-name"
                     type="text"
                     autoComplete="name"
-                    placeholder="Enter your full name"
+                    placeholder={tr('Masukkan nama penuh', 'Enter your full name')}
                     value={fields.fullName}
                     onChange={(event) => updateField('fullName', event.target.value)}
                     disabled={isSubmitting}
@@ -147,7 +150,7 @@ export function UserSignupPage() {
                   />
                 </div>
                 <div className="field">
-                  <label htmlFor="signup-email">Email address</label>
+                  <label htmlFor="signup-email">{tr('Alamat e-mel', 'Email address')}</label>
                   <input
                     id="signup-email"
                     type="email"
@@ -160,12 +163,12 @@ export function UserSignupPage() {
                   />
                 </div>
                 <div className="field">
-                  <label htmlFor="signup-password">Password</label>
+                  <label htmlFor="signup-password">{tr('Kata laluan', 'Password')}</label>
                   <input
                     id="signup-password"
                     type="password"
                     autoComplete="new-password"
-                    placeholder="At least 8 characters"
+                    placeholder={tr('Sekurang-kurangnya 8 aksara', 'At least 8 characters')}
                     minLength={8}
                     value={fields.password}
                     onChange={(event) => updateField('password', event.target.value)}
@@ -174,12 +177,12 @@ export function UserSignupPage() {
                   />
                 </div>
                 <div className="field">
-                  <label htmlFor="signup-confirm-password">Confirm password</label>
+                  <label htmlFor="signup-confirm-password">{tr('Sahkan kata laluan', 'Confirm password')}</label>
                   <input
                     id="signup-confirm-password"
                     type="password"
                     autoComplete="new-password"
-                    placeholder="Repeat your password"
+                    placeholder={tr('Ulang kata laluan', 'Repeat your password')}
                     minLength={8}
                     value={fields.confirmPassword}
                     onChange={(event) =>
@@ -198,17 +201,17 @@ export function UserSignupPage() {
                   disabled={isSubmitting}
                 >
                   <UserPlus size={17} />
-                  {isSubmitting ? 'Creating account' : 'Create account'}
+                  {isSubmitting ? tr('Mendaftarkan akaun', 'Creating account') : tr('Daftar akaun', 'Create account')}
                 </button>
               </form>
               <p className="login-note">
-                Already have an account? <Link to="/login">Sign in</Link>
+                {tr('Sudah ada akaun?', 'Already have an account?')} <Link to="/login">{tr('Log masuk', 'Sign in')}</Link>
               </p>
             </>
           )}
         </div>
       </section>
-      <ThemeToggle compact />
+      <LanguageToggle /><ThemeToggle compact />
     </main>
   )
 }

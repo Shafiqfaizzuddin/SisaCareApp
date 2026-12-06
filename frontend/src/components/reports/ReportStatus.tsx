@@ -1,4 +1,6 @@
 import type { ReportStatus as ReportStatusValue } from '../../types'
+import { useLanguage } from '../../features/language/LanguageProvider'
+import { reportStatusLabel } from '../../features/language/language'
 
 const labels: Record<ReportStatusValue, string> = {
   submitted: 'Reported',
@@ -17,10 +19,11 @@ interface ReportStatusProps {
 }
 
 export function ReportStatus({ status }: ReportStatusProps) {
+  const { language } = useLanguage()
   return (
     <span className={`status status--${status}`}>
       <span className="status__dot" aria-hidden="true" />
-      {labels[status]}
+      {language === 'ms' ? reportStatusLabel(status, language) : labels[status]}
     </span>
   )
 }

@@ -31,19 +31,21 @@ def test_templates_escape_report_fields_and_include_plain_text() -> None:
         "location": "Community Hall & Park", "assigned_team": "", "resolution_details": "",
     }
     message = report_email.build_report_message(event, settings)
-    assert message["Subject"] == "New waste report SCA-123"
+    assert message["Subject"] == "Aduan sisa baharu / New waste report SCA-123"
     html = message.get_body(preferencelist=("html",)).get_content()
     assert "&lt;script&gt;Bad&lt;/script&gt;" in html
     assert "<script>Bad</script>" not in html
     assert "Community Hall &amp; Park" in html
     assert "https://sisacare.example/admin/reports/abc123" in html
     assert "Reference: SCA-123" in message.get_body(preferencelist=("plain",)).get_content()
+    assert "Aduan baharu menunggu semakan" in html
     event.update(event_type="resolved", recipient_email="member@gmail.com",
                  resolution_details="Collected by Team A")
     resolved = report_email.build_report_message(event, settings)
     assert resolved["To"] == "member@gmail.com"
     assert "Collected by Team A" in resolved.get_body(preferencelist=("plain",)).get_content()
     assert "/account/reports/abc123" in resolved.get_body(preferencelist=("html",)).get_content()
+    assert "Aduan anda telah diselesaikan" in resolved.get_body(preferencelist=("plain",)).get_content()
 
 
 def test_smtp_transport_uses_tls_and_configured_login(monkeypatch) -> None:

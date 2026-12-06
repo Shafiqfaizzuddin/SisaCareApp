@@ -244,11 +244,11 @@ otp_expiry = 3600
 # sender_name = "Admin"
 
 [auth.email.template.confirmation]
-subject = "Confirm your SisaCare.AI account"
+subject = "Sahkan akaun SisaCare.AI / Confirm your account"
 content_path = "./supabase/templates/confirmation.html"
 
 [auth.email.template.invite]
-subject = "Your SisaCare.AI collection team invitation"
+subject = "Jemputan petugas SisaCare.AI / Staff invitation"
 content_path = "./supabase/templates/invite.html"
 
 # Uncomment to customize notification email template

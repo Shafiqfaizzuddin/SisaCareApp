@@ -41,6 +41,34 @@ export function loadGoogleMaps(): Promise<typeof google.maps> {
 }
 
 export type PlaceSuggestion = { label: string; prediction: google.maps.places.PlacePrediction }
+export interface GeocodedAddress {
+  address: string
+  street: string | null
+  city: string | null
+  state: string | null
+  postcode: string | null
+  country: string | null
+}
+
+type AddressComponent = { types: string[]; long_name?: string | null; short_name?: string | null;
+  longText?: string | null; shortText?: string | null }
+
+function addressParts(address: string, components: readonly AddressComponent[]): GeocodedAddress {
+  const part = (type: string, short = false) => {
+    const found = components.find(component => component.types.includes(type))
+    return (short ? found?.short_name ?? found?.shortText : found?.long_name ?? found?.longText) || null
+  }
+  const route = part('route')
+  const number = part('street_number')
+  return {
+    address,
+    street: [number, route].filter(Boolean).join(' ') || null,
+    city: part('locality') ?? part('postal_town') ?? part('administrative_area_level_2'),
+    state: part('administrative_area_level_1'),
+    postcode: part('postal_code'),
+    country: part('country', true),
+  }
+}
 
 export async function newPlaceSessionToken(): Promise<google.maps.places.AutocompleteSessionToken> {
   const maps = await loadGoogleMaps()
@@ -58,17 +86,18 @@ export async function suggestPlaces(input: string, sessionToken: google.maps.pla
 
 export async function resolvePlace(prediction: google.maps.places.PlacePrediction) {
   const place = prediction.toPlace()
-  await place.fetchFields({ fields: ['location', 'formattedAddress'] })
+  await place.fetchFields({ fields: ['location', 'formattedAddress', 'addressComponents'] })
   if (!place.location) throw new Error('This place has no coordinates. Select another suggestion.')
   return { latitude: place.location.lat(), longitude: place.location.lng(),
-    address: place.formattedAddress || prediction.text.toString() }
+    ...addressParts(place.formattedAddress || prediction.text.toString(), place.addressComponents ?? []) }
 }
 
-export async function reverseGeocode(latitude: number, longitude: number): Promise<string | null> {
+export async function reverseGeocode(latitude: number, longitude: number): Promise<GeocodedAddress | null> {
   const maps = await loadGoogleMaps()
   const { Geocoder } = await maps.importLibrary('geocoding') as google.maps.GeocodingLibrary
   const response = await new Geocoder().geocode({ location: { lat: latitude, lng: longitude } })
-  return response.results[0]?.formatted_address ?? null
+  const result = response.results[0]
+  return result ? addressParts(result.formatted_address, result.address_components) : null
 }
 
 export function googleMapsNavigationUrl(latitude: number, longitude: number): string {

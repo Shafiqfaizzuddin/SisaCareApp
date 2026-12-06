@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from uuid import uuid4
 
+from app.core.config import get_settings
 from app.repositories import reports
 
 
@@ -24,13 +25,22 @@ def _initialize(db: sqlite3.Connection) -> None:
         title TEXT NOT NULL,
         summary TEXT NOT NULL,
         body TEXT NOT NULL,
+        title_ms TEXT,
+        summary_ms TEXT,
+        body_ms TEXT,
         image_filename TEXT,
         image_alt TEXT NOT NULL DEFAULT '',
+        image_alt_ms TEXT,
         published INTEGER NOT NULL DEFAULT 1 CHECK (published IN (0, 1)),
         sort_order INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
     )""")
+    if get_settings().persistence_backend != "postgres":
+        existing = {row["name"] for row in db.execute("PRAGMA table_info(education_articles)")}
+        for column in ("title_ms", "summary_ms", "body_ms", "image_alt_ms"):
+            if column not in existing:
+                db.execute(f"ALTER TABLE education_articles ADD COLUMN {column} TEXT")
     # Seed once. Once administrators have edited or unpublished the content,
     # it is never replaced by application startup.
     if not db.execute("SELECT 1 FROM education_articles LIMIT 1").fetchone():
@@ -47,9 +57,11 @@ def _initialize(db: sqlite3.Connection) -> None:
 def _serialize(row: sqlite3.Row) -> dict[str, object]:
     return {
         "id": row["id"], "title": row["title"], "summary": row["summary"],
-        "body": row["body"], "image_url":
+        "body": row["body"], "title_ms": row["title_ms"],
+        "summary_ms": row["summary_ms"], "body_ms": row["body_ms"], "image_url":
         f"/api/education/articles/{row['id']}/image" if row["image_filename"] else None,
-        "image_alt": row["image_alt"], "published": bool(row["published"]),
+        "image_alt": row["image_alt"], "image_alt_ms": row["image_alt_ms"],
+        "published": bool(row["published"]),
         "sort_order": row["sort_order"], "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
@@ -83,14 +95,25 @@ def save_article(data: dict[str, object], article_id: str | None = None) -> dict
         if article_id is None:
             article_id = uuid4().hex
             db.execute("""INSERT INTO education_articles
-                (id, title, summary, body, image_alt, published, sort_order, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (id, title, summary, body, title_ms, summary_ms, body_ms, image_alt,
+                 image_alt_ms, published, sort_order, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (article_id, data["title"], data["summary"], data["body"],
-                 data["image_alt"], int(data["published"]), data["sort_order"], now, now))
+                 data.get("title_ms"), data.get("summary_ms"), data.get("body_ms"),
+                 data.get("image_alt", ""), data.get("image_alt_ms"),
+                 int(data["published"]), data["sort_order"], now, now))
         else:
+            existing = db.execute("SELECT * FROM education_articles WHERE id = ?", (article_id,)).fetchone()
+            if existing is None:
+                db.rollback()
+                return None
             cursor = db.execute("""UPDATE education_articles SET title = ?, summary = ?, body = ?,
-                image_alt = ?, published = ?, sort_order = ?, updated_at = ? WHERE id = ?""",
-                (data["title"], data["summary"], data["body"], data["image_alt"],
+                title_ms = ?, summary_ms = ?, body_ms = ?, image_alt = ?, image_alt_ms = ?,
+                published = ?, sort_order = ?, updated_at = ? WHERE id = ?""",
+                (data["title"], data["summary"], data["body"],
+                 data.get("title_ms", existing["title_ms"]), data.get("summary_ms", existing["summary_ms"]),
+                 data.get("body_ms", existing["body_ms"]), data.get("image_alt", existing["image_alt"]),
+                 data.get("image_alt_ms", existing["image_alt_ms"]),
                  int(data["published"]), data["sort_order"], now, article_id))
             if cursor.rowcount == 0:
                 db.rollback()

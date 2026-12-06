@@ -47,6 +47,7 @@ function mapSummary(value: unknown): ReportSummary | null {
     category: value.category as WasteCategory,
     location: value.location,
     submittedAt: formatDate(value.submitted_at),
+    submittedAtRaw: value.submitted_at,
     status: value.status as ReportStatus,
     confidence: value.confidence,
     description: value.description,
