@@ -445,7 +445,7 @@ def test_member_submission_persists_reviewed_report_and_images(
 
     assert response.status_code == 201
     result = response.json()
-    assert result["reference"].startswith("SCA-")
+    assert result["reference"].startswith("SCAI ")
     assert result["status"] == "submitted"
     assert result["original_image"].startswith("/api/reports/files/")
     assert result["annotated_image"].startswith("/api/reports/files/")

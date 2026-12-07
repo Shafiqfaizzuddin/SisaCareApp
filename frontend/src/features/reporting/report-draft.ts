@@ -8,9 +8,11 @@ export interface ReportDraftResult extends WasteAnalysisReport {
 
 export async function generateReportDraft(
   payload: Pick<ReportSubmissionPayload, 'analysis_id' | 'confirmed_items' | 'reviewed_detections' | 'split_recycling_review_ids'> & {
-    locale: 'ms' | 'en'
+    locale: 'ms' | 'en' | 'both'
     user_description: string
     confirmed_address: string
+    confirmed_latitude?: number
+    confirmed_longitude?: number
   },
   signal?: AbortSignal,
 ): Promise<ReportDraftResult> {

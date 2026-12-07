@@ -38,7 +38,7 @@ from app.repositories.reports import (
 from app.services.ai.image_validation import ImageValidationError, validate_image
 from app.services.ai.category_mapping import get_category_metadata
 from app.services.ai.waste_rules import classify_item
-from app.services.ai.confirmed_report_draft import draft_confirmed_report
+from app.services.ai.confirmed_report_draft import draft_bilingual_report, draft_confirmed_report
 from app.services.image_uploads import (
     MAX_UPLOAD_SIZE,
     UploadMetadataError,
@@ -92,13 +92,21 @@ class ReviewedDetection(BaseModel):
 
 
 class ReportDraftRequest(BaseModel):
-    locale: Literal["ms", "en"] = "en"
+    locale: Literal["ms", "en", "both"] = "en"
     analysis_id: str | None = Field(default=None, min_length=1, max_length=64)
     confirmed_items: list[ConfirmedWasteItem] = Field(max_length=100)
     reviewed_detections: list[ReviewedDetection] = Field(max_length=200)
     split_recycling_review_ids: list[str] = Field(default_factory=list, max_length=100)
     user_description: str = Field(default="", max_length=1000)
     confirmed_address: str = Field(default="", max_length=500)
+    confirmed_latitude: float | None = Field(default=None, ge=-90, le=90, allow_inf_nan=False)
+    confirmed_longitude: float | None = Field(default=None, ge=-180, le=180, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def coordinate_pair(self) -> "ReportDraftRequest":
+        if (self.confirmed_latitude is None) != (self.confirmed_longitude is None):
+            raise ValueError("Both confirmed coordinates are required together.")
+        return self
 
 
 @router.post("/draft")
@@ -114,11 +122,17 @@ async def generate_report_draft(
             report_repository.validate_review_for_drafting,
             request.analysis_id, user["id"], facts,
         )
+        items = reviewed["final_confirmed_items"] if reviewed else facts["confirmed_items"]
+        if request.locale == "both":
+            coordinates = ((request.confirmed_latitude, request.confirmed_longitude)
+                           if request.confirmed_latitude is not None and request.confirmed_longitude is not None else None)
+            return await run_in_threadpool(
+                draft_bilingual_report, items, user_description=request.user_description,
+                confirmed_address=request.confirmed_address, confirmed_coordinates=coordinates,
+            )
         return await run_in_threadpool(
-            draft_confirmed_report, reviewed["final_confirmed_items"] if reviewed else facts["confirmed_items"],
-            user_description=request.user_description,
-            confirmed_address=request.confirmed_address,
-            locale=request.locale,
+            draft_confirmed_report, items, user_description=request.user_description,
+            confirmed_address=request.confirmed_address, locale=request.locale,
         )
     except DraftNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -152,7 +166,7 @@ class ReportSubmission(BaseModel):
     guest_name: str | None = Field(default=None, max_length=120)
     guest_email: str | None = Field(default=None, max_length=254)
     title: str = Field(min_length=1, max_length=180)
-    summary: str = Field(min_length=1, max_length=4000)
+    summary: str = Field(min_length=1, max_length=12000)
     waste_identified: str = Field(default="", max_length=2000)
     recommended_action: str = Field(default="", max_length=2000)
     environmental_concern: str = Field(default="", max_length=2000)

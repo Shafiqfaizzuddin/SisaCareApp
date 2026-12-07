@@ -20,6 +20,20 @@ const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const EMPTY_REPORT: WasteAnalysisReport = { title: '', summary: '', waste_identified: '', recommended_action: '', environmental_concern: '' }
 const CATEGORIES: CampusWasteCategory[] = ['Recyclable Waste', 'Non-Recyclable Waste', 'Bulky Waste', 'Hazardous Waste']
 
+function draftLocationLines(location: ReportLocation | null): [string, string] {
+  if (!location) return ['Lokasi: Belum dipilih', 'Location: Not selected']
+  const value = `${location.address} (${location.latitude.toFixed(6)}, ${location.longitude.toFixed(6)})`
+  return [`Lokasi: ${value}`, `Location: ${value}`]
+}
+
+function updateDraftLocation(summary: string, previous: ReportLocation | null,
+                             next: ReportLocation | null): string {
+  if (!summary.startsWith('ADUAN SISA PEPEJAL KOMUNITI\n')) return summary
+  const before = draftLocationLines(previous)
+  const after = draftLocationLines(next)
+  return summary.split('\n').map(line => line === before[0] ? after[0] : line === before[1] ? after[1] : line).join('\n')
+}
+
 function primaryCategory(items: ReviewedItem[]): ReportWasteCategory {
   for (const category of ['Hazardous Waste', 'Bulky Waste', 'Non-Recyclable Waste', 'Recyclable Waste'] as const) {
     if (items.some((item) => item.category === category)) return category
@@ -85,7 +99,7 @@ export function SubmitReportPage() {
   const submissionRequest = useRef<AbortController | null>(null)
   const draftRequest = useRef<AbortController | null>(null)
   const manuallyEditedReportFields = useRef<Set<keyof WasteAnalysisReport>>(new Set())
-  const draftLanguage = useRef(language)
+  const renderedDraftLocation = useRef<ReportLocation | null>(null)
   const canUseAi = role === 'user'
   const hasCurrentAnalysis = selectedFile !== null && analysis !== null && analyzedFile === selectedFile
   const reportItems = reportableItems(reviewedItems)
@@ -95,14 +109,12 @@ export function SubmitReportPage() {
   const reportGroups = groupReviewedItems(reportItems)
 
   useEffect(() => {
-    if (draftLanguage.current !== language) {
-      draftLanguage.current = language
-      if (generatedDraft) {
-        setDraftNeedsRefresh(true)
-        draftRequest.current?.abort()
-      }
-    }
-  }, [language, generatedDraft])
+    if (!generatedDraft || renderedDraftLocation.current === selectedLocation) return
+    const previousLocation = renderedDraftLocation.current
+    setReportDraft(current => ({ ...current,
+      summary: updateDraftLocation(current.summary, previousLocation, selectedLocation) }))
+    renderedDraftLocation.current = selectedLocation
+  }, [selectedLocation, generatedDraft])
 
   function openLocationPicker(clearError = true) {
     setDraftLocation(selectedLocation)
@@ -148,6 +160,7 @@ export function SubmitReportPage() {
     manuallyEditedReportFields.current.clear()
     setUserDescription('')
     setGeneratedDraft(null)
+    renderedDraftLocation.current = null
     setDraftNeedsRefresh(false)
     setDraftError('')
     draftRequest.current?.abort()
@@ -191,22 +204,14 @@ export function SubmitReportPage() {
         draftRequest.current = draftController
         setIsDrafting(true)
         try {
-          let requestedLanguage = draftLanguage.current
-          let draft = await generateReportDraft({ ...reviewPayloadFor(detectedItems, result.analysis_id), locale: requestedLanguage,
+          const draft = await generateReportDraft({ ...reviewPayloadFor(detectedItems, result.analysis_id), locale: 'both',
             user_description: '', confirmed_address: '' }, draftController.signal)
-          if (!draftController.signal.aborted && requestedLanguage !== draftLanguage.current) {
-            requestedLanguage = draftLanguage.current
-            draft = await generateReportDraft({ ...reviewPayloadFor(detectedItems, result.analysis_id), locale: requestedLanguage,
-              user_description: '', confirmed_address: '' }, draftController.signal)
-          }
           if (!draft || typeof draft.title !== 'string' || typeof draft.summary !== 'string') {
             throw new Error('Automatic drafting returned an invalid result. You can still write the report.')
           }
-          if (!draftController.signal.aborted && requestedLanguage === draftLanguage.current) {
+          if (!draftController.signal.aborted) {
             setGeneratedDraft(draft)
             setReportDraft(draft)
-          } else if (!draftController.signal.aborted) {
-            setDraftError(tr('Bahasa telah berubah. Jana semula draf untuk bahasa semasa.', 'Language changed. Regenerate the draft for the current language.'))
           }
         } catch (draftFailure) {
           if (!draftController.signal.aborted) setDraftError(draftFailure instanceof Error ? draftFailure.message : 'Automatic drafting is unavailable. You can still write the report.')
@@ -271,10 +276,12 @@ export function SubmitReportPage() {
     setIsDrafting(true)
     setDraftError('')
     try {
-      const result = await generateReportDraft({ ...reviewPayload(), locale: language, user_description: userDescription,
-        confirmed_address: selectedLocation?.address ?? '' }, controller.signal)
+      const result = await generateReportDraft({ ...reviewPayload(), locale: 'both', user_description: userDescription,
+        confirmed_address: selectedLocation?.address ?? '',
+        confirmed_latitude: selectedLocation?.latitude, confirmed_longitude: selectedLocation?.longitude }, controller.signal)
       if (controller.signal.aborted) return
       setGeneratedDraft(result)
+      renderedDraftLocation.current = selectedLocation
       setDraftNeedsRefresh(false)
       setReportDraft((current) => ({
         title: manuallyEditedReportFields.current.has('title') ? current.title : result.title,
@@ -405,8 +412,8 @@ export function SubmitReportPage() {
       </section>
       {(hasCurrentAnalysis || manualMode) && <section className="form-section"><div className="form-section__heading"><span>3</span><div><h2>{tr('Draf aduan', 'Report draft')}</h2><p>{tr('Draf setempat disediakan selepas analisis. Semak dan edit sebelum menghantar.', 'A local draft is prepared after analysis. Review and edit it before submitting.')}</p></div></div>
         <section className="ai-report"><div className="ai-report__heading"><div><span>{tr('Butiran aduan', 'Report details')}</span><h3>{tr('Draf dan semak aduan anda', 'Draft and review your report')}</h3></div></div><div className="ai-report__editor">
-          <div className="field"><label htmlFor="report-title">{tr('Tajuk', 'Title')}</label><input id="report-title" value={reportDraft.title} maxLength={180} required onChange={(event) => { manuallyEditedReportFields.current.add('title'); setReportDraft((current) => ({ ...current, title: event.target.value })) }} /></div>
-          <div className="field"><label htmlFor="report-summary">{tr('Keterangan aduan', 'Report description')}</label><textarea id="report-summary" value={reportDraft.summary} maxLength={4000} rows={6} required onChange={(event) => { manuallyEditedReportFields.current.add('summary'); setReportDraft((current) => ({ ...current, summary: event.target.value })) }} /></div>
+          <div className="field"><label htmlFor="report-title">{tr('Tajuk ringkas aduan', 'Short report title')}</label><input id="report-title" value={reportDraft.title} maxLength={180} required onChange={(event) => { manuallyEditedReportFields.current.add('title'); setReportDraft((current) => ({ ...current, title: event.target.value })) }} /><p className="field__hint">{tr('Tajuk ini digunakan dalam senarai aduan. Teks penuh dwibahasa boleh diedit di bawah.', 'This title appears in report lists. You can edit the full bilingual text below.')}</p></div>
+          <div className="field"><label htmlFor="report-summary">{tr('Aduan dwibahasa — BM diikuti EN', 'Bilingual report — BM followed by EN')}</label><textarea id="report-summary" value={reportDraft.summary} maxLength={12000} rows={16} required onChange={(event) => { manuallyEditedReportFields.current.add('summary'); setReportDraft((current) => ({ ...current, summary: event.target.value })) }} /></div>
           <div className="draft-actions"><button type="button" className="button button--secondary" disabled={isDrafting} onClick={handleGenerateDraft}>{isDrafting ? tr('Menyediakan draf…', 'Drafting report…') : generatedDraft ? tr('Jana semula draf', 'Regenerate report draft') : tr('Jana draf', 'Generate report draft')}</button>
             {generatedDraft && <small>{generatedDraft.source === 'ollama' ? tr('Cadangan AI setempat', 'Suggested by local AI') : tr('Templat berasaskan fakta', 'Factual template')} · {tr('Boleh diedit', 'Editable')}</small>}</div>
           {draftError && <p role="alert">{draftError} {tr('Edit anda masih disimpan.', 'Your edits remain available.')}</p>}

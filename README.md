@@ -68,6 +68,8 @@ Start Florence-2 as described in its README, then start local Ollama with the co
 
 ## Migration and retention
 
+New report drafts present Bahasa Melayu above English in one editable template. Short public references use `SCAI 0001` and increase transactionally without changing historical `SCA-...` references. Apply the additive bilingual Learn and report-reference Supabase migrations before deploying this branch to PostgreSQL; see [bilingual rollout](docs/bilingual-rollout.md).
+
 Read [community migration decisions](docs/community-migration.md) before deployment. The schema changes are additive. Existing user IDs, reports, images, recycling actions, reward events, matric and E-Merit history remain stored. New community reports and legacy action reviews issue no Eco Points or E-Merit claims. Public station listings require explicit review through `public_verified`; old campus and demo stations are not automatically presented as municipal facilities. Live admin role grants must be reviewed by an authorized operator before any account permission migration.
 
 ## Checks

@@ -119,7 +119,7 @@ def test_admin_delivery_api_rejects_other_roles(scenario):
         try:
             result = client.get('/api/admin/notifications/admin')
             assert result.status_code == 200
-            assert result.json()['events'][0]['reference'].startswith('SCA-')
+            assert result.json()['events'][0]['reference'].startswith('SCAI ')
             assert 'admin@example.com' not in result.text
             assert client.post('/api/admin/notifications/admin/unknown/retry').status_code == 409
         finally:

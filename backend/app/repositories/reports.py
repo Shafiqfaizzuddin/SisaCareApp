@@ -18,6 +18,7 @@ from app.core.reward_policy import REPORT_POINTS, SPLIT_OFFSET_REASON
 from app.services.ai.waste_rules import classify_item
 from app.services.ai.grouping_service import group_report_observations
 from app.services.ai.florence_preview import save_florence_preview
+from app.services.ai.confirmed_report_draft import finalize_bilingual_template
 
 
 _settings = get_settings()
@@ -327,6 +328,7 @@ def initialize_database(connection: sqlite3.Connection | None = None) -> None:
             );
             """
         )
+        _ensure_report_reference_counter(database)
         _ensure_analysis_draft_owner_column(database)
         if "split_recycling_ids_json" not in {row["name"] for row in database.execute("PRAGMA table_info(analysis_drafts)")}:
             database.execute("ALTER TABLE analysis_drafts ADD COLUMN split_recycling_ids_json TEXT")
@@ -362,6 +364,32 @@ def initialize_database(connection: sqlite3.Connection | None = None) -> None:
     finally:
         if owns_connection:
             database.close()
+
+
+def _ensure_report_reference_counter(database: sqlite3.Connection) -> None:
+    """Initialize the local counter without altering historical references."""
+    database.execute("""CREATE TABLE IF NOT EXISTS report_reference_counter (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        next_number INTEGER NOT NULL CHECK (next_number > 0)
+    )""")
+    next_number = database.execute("""SELECT COALESCE(MAX(CAST(substr(reference, 6) AS INTEGER)), 0) + 1
+        FROM reports WHERE reference GLOB 'SCAI [0-9]*'
+        AND substr(reference, 6) NOT GLOB '*[^0-9]*'""").fetchone()[0]
+    database.execute("INSERT OR IGNORE INTO report_reference_counter (id, next_number) VALUES (1, ?)",
+                     (next_number,))
+    database.execute("UPDATE report_reference_counter SET next_number = ? WHERE id = 1 AND next_number < ?",
+                     (next_number, next_number))
+
+
+def _allocate_report_reference(database: sqlite3.Connection) -> str:
+    """Allocate within the report transaction; failed inserts roll the number back."""
+    lock = " FOR UPDATE" if get_settings().persistence_backend == "postgres" else ""
+    row = database.execute(f"SELECT next_number FROM report_reference_counter WHERE id = 1{lock}").fetchone()
+    if row is None:
+        raise RuntimeError("Report reference counter is not initialized.")
+    number = int(row["next_number"])
+    database.execute("UPDATE report_reference_counter SET next_number = ? WHERE id = 1", (number + 1,))
+    return f"SCAI {number:04d}"
 
 
 def _ensure_email_notification_schema(database: sqlite3.Connection) -> None:
@@ -1132,7 +1160,7 @@ def create_report(submission: Mapping[str, Any]) -> dict[str, str]:
     """Create one permanent report and consume its analysis draft atomically."""
     report_id = uuid4().hex
     now = _utc_now()
-    reference = f"SCA-{datetime.now(timezone.utc):%y%m%d}-{report_id[:6].upper()}"
+    reference = ""
     report_directory: Path | None = None
     draft_sources: tuple[Path, Path] | None = None
     annotated_source: Path | None = None
@@ -1217,6 +1245,14 @@ def create_report(submission: Mapping[str, Any]) -> dict[str, str]:
         if split_recycling_ids:
             activity_key += ":report"
 
+        reference = _allocate_report_reference(database)
+        submitted_summary = finalize_bilingual_template(
+            str(submission["summary"]), reference, now,
+            address=str(submission["location"]),
+            coordinates=(float(submission["latitude"]), float(submission["longitude"])),
+            categories=final_categories,
+        )
+
         database.execute(
             """
             INSERT INTO reports (
@@ -1246,7 +1282,7 @@ def create_report(submission: Mapping[str, Any]) -> dict[str, str]:
                 original_image,
                 annotated_image,
                 submission["title"],
-                submission["summary"],
+                submitted_summary,
                 submission.get("waste_identified", ""),
                 submission.get("recommended_action", ""),
                 submission.get("environmental_concern", ""),
