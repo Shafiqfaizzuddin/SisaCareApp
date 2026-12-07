@@ -4,6 +4,7 @@ import type { ReportSubmissionPayload, WasteAnalysisReport } from '../../types'
 export interface ReportDraftResult extends WasteAnalysisReport {
   source: 'ollama' | 'template'
   model_id: string
+  draft_format?: 'bilingual_v1'
 }
 
 export async function generateReportDraft(
@@ -29,6 +30,12 @@ export async function generateReportDraft(
       typeof body.title !== 'string' || typeof body.summary !== 'string' ||
       (body.source !== 'ollama' && body.source !== 'template')) {
     throw new Error('The report draft response was invalid.')
+  }
+  if (payload.locale === 'both' &&
+      (!('draft_format' in body) || body.draft_format !== 'bilingual_v1' ||
+       !body.summary.startsWith('ADUAN SISA PEPEJAL KOMUNITI\n') ||
+       !body.summary.includes('\nCOMMUNITY SOLID WASTE REPORT\n'))) {
+    throw new Error('The report service returned an older single-language draft. Update or restart the backend, then regenerate the draft.')
   }
   return body as ReportDraftResult
 }

@@ -67,6 +67,31 @@ a live submission. Google sign-in and Secure cookies on the localhost trial
 may need separate local OAuth configuration; validate the full account flow
 before live cutover.
 
+### Updating code in an existing trial
+
+The API image copies backend source during its build. After backend changes,
+`docker compose restart api` leaves the old code in place. Rebuild only that
+container and keep the existing runtime mount and AI containers:
+
+```powershell
+cd D:\Work\SisaCareAppV2\sisacare-ai\frontend
+npm run build
+cd ..
+docker compose up -d --build --no-deps api
+docker compose ps
+```
+
+The frontend build is mounted from `frontend/dist`; refresh the browser after
+building it. An old draft already held in a browser tab remains old until the
+user regenerates it or starts a new analysis. For bilingual drafts, the running
+API's `/openapi.json` must list `both` for `ReportDraftRequest.locale`; an API
+that lacks the field silently treats it as an older single-language request.
+The frontend now detects and reports that mismatch instead of displaying an
+English draft under a bilingual label. When running Vite with this isolated
+trial, set `VITE_API_BASE_URL=http://127.0.0.1:8001/api/v1` in the local Vite
+environment and restart Vite. The default local setting targets the separate
+native backend on port 8000.
+
 ### Trial findings on this laptop (6 December 2026)
 
 The isolated stack started with all three containers. Florence-2 base loaded

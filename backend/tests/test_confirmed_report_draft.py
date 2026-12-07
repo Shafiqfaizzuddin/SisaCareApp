@@ -68,6 +68,7 @@ def test_bilingual_draft_uses_one_local_model_call_and_fixed_fields() -> None:
     assert len(calls) == 1
     assert result["source"] == "ollama"
     assert result["summary"].index("ADUAN SISA PEPEJAL KOMUNITI") < result["summary"].index("COMMUNITY SOLID WASTE REPORT")
+    assert result["draft_format"] == "bilingual_v1"
     assert "Lokasi: Community Hall (6.400000, 100.200000)" in result["summary"]
     assert "Sisa Boleh Kitar Semula" in result["summary"]
     assert "Reporter Notes (original text): Near the hall." in result["summary"]

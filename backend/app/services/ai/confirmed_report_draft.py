@@ -344,6 +344,7 @@ def draft_bilingual_report(
             "waste_identified": fixed["waste_identified"],
             "recommended_action": fixed["recommended_action"],
             "environmental_concern": fixed["environmental_concern"],
+            "draft_format": "bilingual_v1",
             "source": source, "model_id": settings.ollama_report_model if source == "ollama" else ""}
 
 
