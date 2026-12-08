@@ -143,6 +143,7 @@ export function SubmitReportPage() {
   useEffect(() => () => { analysisRequest.current?.abort(); submissionRequest.current?.abort(); draftRequest.current?.abort() }, [])
 
   function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
+    if (!selectedLocation) { setLocationError('Choose and confirm the waste location before adding a photo.'); event.target.value = ''; return }
     const file = event.target.files?.[0]
     if (!file) return
     if (!ALLOWED_IMAGE_TYPES.has(file.type)) { event.target.value = ''; setAnalysisError('Choose a JPG, PNG, or WEBP image.'); return }
@@ -166,10 +167,6 @@ export function SubmitReportPage() {
     draftRequest.current?.abort()
     draftRequest.current = null
     setIsDrafting(false)
-    setSelectedLocation(null)
-    setDraftLocation(null)
-    setSiteNotes('')
-    setDraftNote('')
     setAnalysisError('')
     setPartialSummary(null)
     setSubmissionError('')
@@ -205,13 +202,15 @@ export function SubmitReportPage() {
         setIsDrafting(true)
         try {
           const draft = await generateReportDraft({ ...reviewPayloadFor(detectedItems, result.analysis_id), locale: 'both',
-            user_description: '', confirmed_address: '' }, draftController.signal)
+            user_description: '', confirmed_address: selectedLocation?.address ?? '',
+            confirmed_latitude: selectedLocation?.latitude, confirmed_longitude: selectedLocation?.longitude }, draftController.signal)
           if (!draft || typeof draft.title !== 'string' || typeof draft.summary !== 'string') {
             throw new Error('Automatic drafting returned an invalid result. You can still write the report.')
           }
           if (!draftController.signal.aborted) {
             setGeneratedDraft(draft)
             setReportDraft(draft)
+            renderedDraftLocation.current = selectedLocation
           }
         } catch (draftFailure) {
           if (!draftController.signal.aborted) setDraftError(draftFailure instanceof Error ? draftFailure.message : 'Automatic drafting is unavailable. You can still write the report.')
@@ -333,17 +332,27 @@ export function SubmitReportPage() {
   }
 
   return <section className="section report-page"><div className="container">
-    <PageIntro eyebrow={tr('Aduan sisa', 'Waste reporting')} title={tr('Lapor sisa', 'Report waste')} description={tr('Analisis foto, semak draf, pilih lokasi kejadian, dan hantar aduan.', 'Analyze a photo, review the draft, choose the incident location, and submit.')} />
+    <PageIntro eyebrow={tr('Aduan sisa', 'Waste reporting')} title={tr('Lapor sisa', 'Report waste')} description={tr('Pilih lokasi kejadian, tambah foto, semak draf, dan hantar aduan.', 'Choose the incident location, add a photo, review the draft, and submit.')} />
     <div className="report-layout"><form className="report-form" onSubmit={handleSubmit}>
-      <section className="form-section"><div className="form-section__heading"><span>1</span><div><h2>{tr('Tambah foto', 'Add a photo')}</h2><p>{tr('Gunakan foto jelas yang menunjukkan sisa dan kawasan sekitarnya.', 'Use a clear image that shows the waste and its surroundings.')}</p></div></div>
-        <label className="upload-field"><input type="file" accept="image/jpeg,image/png,image/webp" disabled={isSubmitting} onChange={handleImageChange} />
+      <section className="form-section" aria-label={tr('Lokasi sisa', 'Waste location')}><div className="form-section__heading"><span>1</span><div><h2>{tr('Lokasi sisa', 'Waste location')}</h2><p>{tr('Pilih tempat sisa ditemui sebelum menambah foto.', 'Choose where the waste was found before adding a photo.')}</p></div></div>
+        {!locationPickerOpen && <div className="report-location-summary" role="status">{selectedLocation && <p><strong>{selectedLocation.address}</strong>{siteNotes && <><br />{tr('Tanda tempat', 'Landmark')}: {siteNotes}</>}</p>}
+          <button ref={locationTrigger} type="button" className="button button--secondary" onClick={() => openLocationPicker()}>{selectedLocation ? tr('Edit lokasi', 'Edit location') : tr('Pilih lokasi', 'Choose location')}</button></div>}
+        {locationError && <p role="alert" className="field__error">{locationError}</p>}
+        {locationPickerOpen && <div ref={locationSearch} className="report-location-editor"><LocationPicker value={draftLocation} confirmed={false} incidentHint showCoordinates={false} note={draftNote} onNoteChange={setDraftNote} confirmLabel={tr('Sahkan lokasi', 'Confirm location')} onCancel={closeLocationPicker} onChange={setDraftLocation} onConfirm={() => {
+          if (!draftLocation) return
+          setSelectedLocation(draftLocation); setSiteNotes(draftNote); setLocationError(''); setSubmissionError(''); closeLocationPicker()
+        }} /></div>}
+      </section>
+      <section className="form-section"><div className="form-section__heading"><span>2</span><div><h2>{tr('Tambah foto', 'Add a photo')}</h2><p>{tr('Gunakan foto jelas yang menunjukkan sisa dan kawasan sekitarnya.', 'Use a clear image that shows the waste and its surroundings.')}</p></div></div>
+        <label className={`upload-field${!selectedLocation ? ' upload-field--disabled' : ''}`}><input type="file" accept="image/jpeg,image/png,image/webp" disabled={isSubmitting || !selectedLocation} onChange={handleImageChange} />
           <span className="upload-field__icon">{selectedFile ? <FileImage size={25} /> : <Camera size={25} />}</span>
           <strong>{selectedFile?.name || tr('Pilih foto sisa', 'Choose a waste photo')}</strong><span>{tr('JPG, PNG atau WEBP sehingga 10 MB', 'JPG, PNG, or WEBP up to 10 MB')}</span></label>
-        <label className="button button--secondary camera-capture"><Camera size={17} /> {tr('Ambil foto', 'Take a photo')}
-          <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-label={tr('Ambil foto', 'Take a photo')} disabled={isSubmitting} onChange={handleImageChange} /></label>
+        <label className={`button button--secondary camera-capture${!selectedLocation ? ' camera-capture--disabled' : ''}`}><Camera size={17} /> {tr('Ambil foto', 'Take a photo')}
+          <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-label={tr('Ambil foto', 'Take a photo')} disabled={isSubmitting || !selectedLocation} onChange={handleImageChange} /></label>
+        {!selectedLocation && <p className="field__hint">{tr('Sahkan lokasi di atas untuk membuka muat naik foto.', 'Confirm the location above to enable photo upload.')}</p>}
         {previewUrl && <figure className="upload-preview"><img src={previewUrl} alt={tr('Foto sisa yang dipilih', 'Selected waste')} /><figcaption><FileImage size={16} /> {selectedFile?.name}</figcaption></figure>}
       </section>
-      <section className="form-section"><div className="form-section__heading"><span>2</span><div><h2>{tr('Analisis foto', 'Photo analysis')}</h2><p>{tr('Item dan kategori dicadangkan secara automatik.', 'Identified items and categories are suggested automatically.')}</p></div></div>
+      <section className="form-section"><div className="form-section__heading"><span>3</span><div><h2>{tr('Analisis foto', 'Photo analysis')}</h2><p>{tr('Item dan kategori dicadangkan secara automatik.', 'Identified items and categories are suggested automatically.')}</p></div></div>
         <div className="analysis-controls">{analysisError && <button className="button button--primary" type="button" disabled={!selectedFile || isAnalyzing || isSubmitting} onClick={() => void handleAnalyze()}><ScanLine size={18} />{tr('Cuba analisis lagi', 'Retry analysis')}</button>}
           {hasCurrentAnalysis && <span className="analysis-complete"><Check size={17} /> {tr('Analisis selesai', 'Analysis complete')}</span>}
         </div>
@@ -410,7 +419,7 @@ export function SubmitReportPage() {
         </div>
       </details>}
       </section>
-      {(hasCurrentAnalysis || manualMode) && <section className="form-section"><div className="form-section__heading"><span>3</span><div><h2>{tr('Draf aduan', 'Report draft')}</h2><p>{tr('Draf setempat disediakan selepas analisis. Semak dan edit sebelum menghantar.', 'A local draft is prepared after analysis. Review and edit it before submitting.')}</p></div></div>
+      {(hasCurrentAnalysis || manualMode) && <section className="form-section"><div className="form-section__heading"><span>4</span><div><h2>{tr('Draf aduan', 'Report draft')}</h2><p>{tr('Draf setempat disediakan selepas analisis. Semak dan edit sebelum menghantar.', 'A local draft is prepared after analysis. Review and edit it before submitting.')}</p></div></div>
         <section className="ai-report"><div className="ai-report__heading"><div><span>{tr('Butiran aduan', 'Report details')}</span><h3>{tr('Draf dan semak aduan anda', 'Draft and review your report')}</h3></div></div><div className="ai-report__editor">
           <div className="field"><label htmlFor="report-title">{tr('Tajuk ringkas aduan', 'Short report title')}</label><input id="report-title" value={reportDraft.title} maxLength={180} required onChange={(event) => { manuallyEditedReportFields.current.add('title'); setReportDraft((current) => ({ ...current, title: event.target.value })) }} /><p className="field__hint">{tr('Tajuk ini digunakan dalam senarai aduan. Teks penuh dwibahasa boleh diedit di bawah.', 'This title appears in report lists. You can edit the full bilingual text below.')}</p></div>
           <div className="field"><label htmlFor="report-summary">{tr('Aduan dwibahasa — BM diikuti EN', 'Bilingual report — BM followed by EN')}</label><textarea id="report-summary" value={reportDraft.summary} maxLength={12000} rows={16} required onChange={(event) => { manuallyEditedReportFields.current.add('summary'); setReportDraft((current) => ({ ...current, summary: event.target.value })) }} /></div>
@@ -430,15 +439,6 @@ export function SubmitReportPage() {
             {([['waste_identified', tr('Sisa dikenal pasti', 'Waste identified'), 2000], ['recommended_action', tr('Tindakan dicadangkan', 'Recommended action'), 2000], ['environmental_concern', tr('Kebimbangan alam sekitar', 'Environmental concern'), 2000]] as const).map(([key, label, maxLength]) => <div className="field" key={key}><label htmlFor={`report-${key}`}>{label}</label><textarea id={`report-${key}`} value={reportDraft[key]} maxLength={maxLength} rows={3} required onChange={(event) => { manuallyEditedReportFields.current.add(key); setReportDraft((current) => ({ ...current, [key]: event.target.value })) }} /></div>)}
           </div></details>
         </div></section></section>}
-      {(hasCurrentAnalysis || manualMode) && <section className="form-section" aria-label={tr('Lokasi sisa', 'Waste location')}><div className="form-section__heading"><span>4</span><div><h2>{tr('Lokasi sisa', 'Waste location')}</h2><p>{tr('Pilih lokasi sisa ditemui sebelum menghantar.', 'Choose where the waste was found before submitting.')}</p></div></div>
-        {!locationPickerOpen && <div className="report-location-summary" role="status">{selectedLocation && <p><strong>{selectedLocation.address}</strong>{siteNotes && <><br />{tr('Tanda tempat', 'Landmark')}: {siteNotes}</>}</p>}
-          <button ref={locationTrigger} type="button" className="button button--secondary" onClick={() => openLocationPicker()}>{selectedLocation ? tr('Edit lokasi', 'Edit location') : tr('Pilih lokasi', 'Choose location')}</button></div>}
-        {locationError && <p role="alert" className="field__error">{locationError}</p>}
-        {locationPickerOpen && <div ref={locationSearch} className="report-location-editor"><LocationPicker value={draftLocation} confirmed={false} incidentHint showCoordinates={false} note={draftNote} onNoteChange={setDraftNote} confirmLabel={tr('Sahkan lokasi', 'Confirm location')} onCancel={closeLocationPicker} onChange={setDraftLocation} onConfirm={() => {
-          if (!draftLocation) return
-          setSelectedLocation(draftLocation); setSiteNotes(draftNote); setLocationError(''); setSubmissionError(''); closeLocationPicker()
-        }} /></div>}
-      </section>}
       {(hasCurrentAnalysis || manualMode) && selectedLocation && <section className="form-section"><div className="form-section__heading"><span>5</span><div><h2>{tr('Semakan akhir', 'Final review')}</h2><p>{tr('Semak aduan sebelum dihantar.', 'Review the incident before submission.')}</p></div></div>
         <p>{tr('Status semakan utama', 'Primary review status')}: <strong>{category === 'Needs Confirmation' ? tr('Kategori sisa belum ditetapkan', 'No waste category established') : categoryLabel(category, language)}</strong>. {tr('Kategori dikenal pasti', 'Identified categories')}: {applicableCategories.map(value => categoryLabel(value, language)).join(', ') || tr('Belum ada kategori', 'No category established yet')}.</p>
         {applicableCategories.includes('Hazardous Waste') && <p className="review-hazard" role="status">{tr('Item yang memerlukan pengendalian khas dikesan. Kekalkan jarak selamat dan rujuk panduan yang disemak.', 'Hazardous item present. Keep a safe distance and follow the reviewed handling guidance.')}</p>}

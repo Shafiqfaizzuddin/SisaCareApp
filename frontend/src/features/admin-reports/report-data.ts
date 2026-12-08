@@ -24,7 +24,7 @@ export const reportSummaries: ReportSummary[] = [
     status: 'in_progress',
     confidence: 88,
     description:
-      'Discarded sofa, mattress, and mixed household rubbish blocking part of the pedestrian path.',
+      'Discarded sofa, mattress, and mixed household waste blocking part of the pedestrian path.',
     reporter: 'Nur A.',
     reporterRole: 'user',
     validationStatus: 'valid',

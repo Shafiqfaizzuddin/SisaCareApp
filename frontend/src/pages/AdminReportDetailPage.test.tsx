@@ -135,7 +135,7 @@ describe('AdminReportDetailPage', () => {
     await waitFor(() => expect(pageMocks.assignPersistedReport).toHaveBeenCalledWith('stored-report', 'staff-1', ''))
   })
 
-  it('shows persisted evidence, grouped AI facts, final text, draft, and location', async () => {
+  it('shows the submitted report in the requested order without a separate suggestion panel', async () => {
     render(
       <MemoryRouter initialEntries={['/admin/reports/stored-report']}>
         <Routes>
@@ -152,18 +152,21 @@ describe('AdminReportDetailPage', () => {
     })
     expect(screen.getByAltText('Original uploaded waste evidence')).toBeTruthy()
     expect(screen.getByAltText('Analysis evidence preview')).toBeTruthy()
-    expect(screen.getByText('Reported analysis items')).toBeTruthy()
-    expect(screen.getByText(/AI\/rule suggestion/)).toBeTruthy()
-    expect(screen.getByText('AI and rule suggestions')).toBeTruthy()
+    expect(screen.queryByText('Original photo analysis and reported analysis items')).toBeNull()
+    expect(screen.queryByText('Reported items come from automatic analysis or reporter edits until administrator review.')).toBeNull()
+    const combinedEvidence = document.querySelector('.report-evidence-analysis-panel')
+    expect(combinedEvidence?.contains(screen.getByAltText('Original uploaded waste evidence'))).toBe(true)
+    expect(combinedEvidence?.contains(screen.getByAltText('Analysis evidence preview'))).toBe(true)
+    expect(combinedEvidence?.contains(screen.getByText(/1 detection/))).toBe(true)
+    expect(screen.queryByText('AI and rule suggestions')).toBeNull()
     expect(screen.getAllByText('Plastic Bottle').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Recyclable Waste').length).toBeGreaterThan(0)
-    expect(screen.getByText('YOLO + VLM')).toBeTruthy()
-    expect(screen.getByText('Item quantity not established')).toBeTruthy()
+    expect(screen.getByText(/1 detection/)).toBeTruthy()
     expect(screen.getByText('Community Waste Report Summary')).toBeTruthy()
     expect(screen.getByText('Authority routing is not configured')).toBeTruthy()
     expect(screen.getByText('Final submitted report')).toBeTruthy()
     expect(screen.getByText('Final edited title')).toBeTruthy()
-    expect(screen.getByText('Original AI-generated draft')).toBeTruthy()
+    expect(screen.getByText('View original generated draft')).toBeTruthy()
     expect(screen.getByText('Original AI title')).toBeTruthy()
     expect(screen.getByLabelText('Submitted waste report location')).toBeTruthy()
     expect(
@@ -172,6 +175,9 @@ describe('AdminReportDetailPage', () => {
     ).toBeGreaterThan(0)
     expect(screen.getAllByText('6.443600, 100.270000').length).toBeGreaterThan(0)
     expect(screen.getByText('processing')).toBeTruthy()
+    expect(Array.from(document.querySelectorAll('.report-detail-flow > section')).map(section => section.querySelector('h2')?.textContent))
+      .toEqual(['Waste type', 'Waste location', 'Community Waste Report Summary', 'Submitted evidence',
+        'Report validation', 'Report details', 'Activity'])
     expect(pageMocks.validatePersistedReport).not.toHaveBeenCalled()
   })
 })

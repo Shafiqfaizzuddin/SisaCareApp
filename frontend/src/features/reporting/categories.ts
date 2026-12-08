@@ -15,7 +15,7 @@ export const wasteCategoryOptions: WasteCategoryOption[] = [
   {
     value: 'household',
     label: 'Household waste',
-    description: 'Furniture, food waste, appliances, or mixed domestic rubbish.',
+    description: 'Furniture, food waste, appliances, or mixed household waste.',
   },
   {
     value: 'recyclable',

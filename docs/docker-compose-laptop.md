@@ -67,6 +67,16 @@ a live submission. Google sign-in and Secure cookies on the localhost trial
 may need separate local OAuth configuration; validate the full account flow
 before live cutover.
 
+The trial's browser origin is `http://localhost:8001` (or
+`http://127.0.0.1:8001`). On 7 December 2026, the Maps browser key was updated
+to allow both Docker loopback referrers, while retaining its public-domain and
+port-5173 referrers and its three-API restriction. The configured Map ID
+matched Google Cloud. An isolated browser check loaded map tiles on both
+loopback origins after the update. If the local port changes, update the
+referrer list in Google Cloud before testing the map. Google sign-in has a
+separate OAuth JavaScript-origin list; changing the Maps key does not configure
+Google sign-in.
+
 ### Updating code in an existing trial
 
 The API image copies backend source during its build. After backend changes,

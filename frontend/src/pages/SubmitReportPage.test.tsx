@@ -14,10 +14,11 @@ vi.mock('../features/reporting/waste-analysis', () => ({ analyzeWasteImage: mock
 vi.mock('../features/reporting/report-draft', () => ({ generateReportDraft: mocks.draft }))
 vi.mock('../features/reporting/report-submission', () => ({ submitWasteReport: mocks.submit, ReportSubmissionRequestError: class ReportSubmissionRequestError extends Error {} }))
 vi.mock('../features/reporting/waste-rules', () => ({ classifyConfirmedItem: mocks.classify }))
-vi.mock('../components/location/LocationPicker', () => ({ LocationPicker: ({ onChange, onConfirm }: {
-  onChange: (location: ReportLocation) => void, onConfirm: () => void
+vi.mock('../components/location/LocationPicker', () => ({ LocationPicker: ({ value, onChange, onConfirm }: {
+  value: ReportLocation | null, onChange: (location: ReportLocation) => void, onConfirm: () => void
 }) => <div data-testid="incident-map"><button type="button" onClick={() => onChange({
-  latitude: 6.4, longitude: 100.2, address: 'Community Hall', source: 'map', street: null,
+  latitude: value ? 6.5 : 6.4, longitude: value ? 100.3 : 100.2,
+  address: value ? 'Riverside Park' : 'Community Hall', source: 'map', street: null,
   city: null, state: null, postcode: null, country: null,
 })}>Select pin</button><button type="button" onClick={onConfirm}>Confirm location</button></div> }))
 
@@ -54,9 +55,17 @@ afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 async function start() {
   render(<MemoryRouter><SubmitReportPage /></MemoryRouter>)
+  await chooseLocation()
   await userEvent.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!,
     new File(['photo'], 'waste.jpg', { type: 'image/jpeg' }))
   await waitFor(() => expect(mocks.draft).toHaveBeenCalledTimes(1))
+}
+
+async function chooseLocation() {
+  await userEvent.click(screen.getByRole('button', { name: /Choose location|Pilih lokasi/ }))
+  expect(screen.getAllByTestId('incident-map')).toHaveLength(1)
+  await userEvent.click(screen.getByRole('button', { name: 'Select pin' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm location' }))
 }
 
 describe('streamlined waste report', () => {
@@ -65,6 +74,7 @@ describe('streamlined waste report', () => {
     let resolveFirst: (value: typeof draft) => void = () => undefined
     mocks.draft.mockImplementationOnce(() => new Promise<typeof draft>(resolve => { resolveFirst = resolve }))
     render(<LanguageProvider><MemoryRouter><LanguageToggle /><SubmitReportPage /></MemoryRouter></LanguageProvider>)
+    await chooseLocation()
     await userEvent.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!,
       new File(['photo'], 'waste.jpg', { type: 'image/jpeg' }))
     await waitFor(() => expect(mocks.draft).toHaveBeenCalledTimes(1))
@@ -103,10 +113,10 @@ describe('streamlined waste report', () => {
     expect(screen.queryByText('10 items')).toBeNull()
   })
 
-  it('keeps uncertain items and drafts without location', async () => {
+  it('keeps uncertain items and drafts with the previously selected location', async () => {
     mocks.analyze.mockResolvedValue({ ...analysis, detections: [uncertain] })
     await start()
-    expect(mocks.draft.mock.calls[0][0].confirmed_address).toBe('')
+    expect(mocks.draft.mock.calls[0][0].confirmed_address).toBe('Community Hall')
     expect(mocks.draft.mock.calls[0][0].confirmed_items[0].category).toBe('Recyclable Waste')
     expect(screen.getByText(/AI note: Bottle material is visually uncertain/)).toBeTruthy()
     expect(screen.queryByTestId('incident-map')).toBeNull()
@@ -124,6 +134,7 @@ describe('streamlined waste report', () => {
   it('keeps the photo and manual reporting option when detection fails', async () => {
     mocks.analyze.mockRejectedValue(new Error('service unavailable'))
     render(<MemoryRouter><SubmitReportPage /></MemoryRouter>)
+    await chooseLocation()
     await userEvent.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!,
       new File(['photo'], 'waste.jpg', { type: 'image/jpeg' }))
     await waitFor(() => expect(screen.getByText(/Photo analysis failed/)).toBeTruthy())
@@ -175,13 +186,15 @@ describe('streamlined waste report', () => {
     expect(description.value).toBe('My own description of the waste.')
   })
 
-  it('requires one location before submission and retains categories', async () => {
-    await start()
+  it('requires a location before photo upload and retains categories on submission', async () => {
+    render(<MemoryRouter><SubmitReportPage /></MemoryRouter>)
+    expect((document.querySelector('input[type="file"]') as HTMLInputElement).disabled).toBe(true)
     expect((screen.getByRole('button', { name: 'Submit report' }) as HTMLButtonElement).disabled).toBe(true)
-    await userEvent.click(screen.getByRole('button', { name: 'Choose location' }))
-    expect(screen.getAllByTestId('incident-map')).toHaveLength(1)
-    await userEvent.click(screen.getByRole('button', { name: 'Select pin' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Confirm location' }))
+    await chooseLocation()
+    expect((document.querySelector('input[type="file"]') as HTMLInputElement).disabled).toBe(false)
+    await userEvent.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File(['photo'], 'waste.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => expect(mocks.draft).toHaveBeenCalledTimes(1))
     await userEvent.click(screen.getByRole('button', { name: 'Submit report' }))
     await waitFor(() => expect(mocks.submit).toHaveBeenCalledTimes(1))
     expect(mocks.submit.mock.calls[0][0].category).toBe('Non-Recyclable Waste')
@@ -189,20 +202,33 @@ describe('streamlined waste report', () => {
     expect(mocks.submit.mock.calls[0][0].draft_source).toBe('template')
   })
 
-  it('adds a confirmed pin to both report sections without another model request or losing edits', async () => {
+  it('keeps the confirmed location when the selected photo is replaced', async () => {
+    await start()
+    await userEvent.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File(['replacement'], 'replacement.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => expect(mocks.analyze).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(mocks.draft).toHaveBeenCalledTimes(2))
+    expect(mocks.draft.mock.calls[1][0].confirmed_address).toBe('Community Hall')
+    expect(screen.getByRole('button', { name: 'Edit location' })).toBeTruthy()
+    expect(screen.queryByTestId('incident-map')).toBeNull()
+  })
+
+  it('passes the confirmed pin to the first draft and preserves later edits', async () => {
     mocks.draft.mockResolvedValue({ ...draft, summary: [
-      'ADUAN SISA PEPEJAL KOMUNITI', 'Lokasi: Belum dipilih', 'Butiran Cadangan AI: Botol Plastik.',
-      '', 'COMMUNITY SOLID WASTE REPORT', 'Location: Not selected',
+      'ADUAN SISA PEPEJAL KOMUNITI', 'Lokasi: Community Hall (6.400000, 100.200000)', 'Butiran Cadangan AI: Botol Plastik.',
+      '', 'COMMUNITY SOLID WASTE REPORT', 'Location: Community Hall (6.400000, 100.200000)',
       'AI-Suggested Details: Plastic Bottle.',
     ].join('\n') })
     await start()
+    expect(mocks.draft.mock.calls[0][0].confirmed_address).toBe('Community Hall')
+    expect(mocks.draft.mock.calls[0][0].confirmed_latitude).toBe(6.4)
     const description = await screen.findByRole('textbox', { name: 'Bilingual report — BM followed by EN' }) as HTMLTextAreaElement
     await userEvent.type(description, '\nCatatan pelapor tambahan.')
-    await userEvent.click(screen.getByRole('button', { name: 'Choose location' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Edit location' }))
     await userEvent.click(screen.getByRole('button', { name: 'Select pin' }))
     await userEvent.click(screen.getByRole('button', { name: 'Confirm location' }))
-    await waitFor(() => expect(description.value).toContain('Lokasi: Community Hall (6.400000, 100.200000)'))
-    expect(description.value).toContain('Location: Community Hall (6.400000, 100.200000)')
+    await waitFor(() => expect(description.value).toContain('Lokasi: Riverside Park (6.500000, 100.300000)'))
+    expect(description.value).toContain('Location: Riverside Park (6.500000, 100.300000)')
     expect(description.value).toContain('Catatan pelapor tambahan.')
     expect(mocks.draft).toHaveBeenCalledTimes(1)
   })
@@ -228,9 +254,6 @@ describe('streamlined waste report', () => {
     const description = screen.getByRole('textbox', { name: 'Bilingual report — BM followed by EN' })
     await userEvent.clear(description)
     await userEvent.type(description, 'Citizen corrected the description after reviewing the image.')
-    await userEvent.click(screen.getByRole('button', { name: 'Choose location' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Select pin' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Confirm location' }))
     await userEvent.click(screen.getByRole('button', { name: 'Submit report' }))
     await waitFor(() => expect(mocks.submit).toHaveBeenCalledTimes(1))
     const payload = mocks.submit.mock.calls[0][0]

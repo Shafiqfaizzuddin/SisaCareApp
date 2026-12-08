@@ -4929,3 +4929,62 @@ a:focus-visible {
   .admin-topbar > .language-toggle { margin-left: auto; }
   .admin-topbar > .theme-toggle { margin-right: 0; }
 }
+
+/* Submitted report: one readable document order on every screen. */
+.upload-field--disabled,
+.camera-capture--disabled { opacity: .55; cursor: not-allowed; }
+.admin-page-heading--detail,
+.report-detail-flow { width: min(100%, 980px); margin-inline: auto; }
+.report-detail-flow { display: grid; gap: 18px; }
+.report-detail-flow > .admin-panel { min-width: 0; }
+.report-type-panel,
+.municipal-intake,
+.report-evidence-analysis-panel,
+.report-details-panel { padding: clamp(18px, 3vw, 32px); }
+.report-type-panel h2,
+.municipal-intake h2,
+.report-evidence-analysis-panel h2,
+.report-details-panel h2 { margin-bottom: 12px; font-size: 1.05rem; }
+.report-type-panel p { color: var(--green); font-weight: 750; }
+.municipal-intake > p { margin-bottom: 16px; color: var(--ink-muted); }
+.report-evidence-analysis-panel__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: clamp(18px, 3vw, 32px); }
+.report-evidence-analysis-panel__grid > div { min-width: 0; }
+.report-location-panel { display: block; overflow: hidden; }
+.report-location-panel > h2 { padding: 22px clamp(18px, 3vw, 32px) 14px; }
+.report-location-panel .location-map-shell,
+.report-location-panel .location-map,
+.report-location-panel .map-unavailable { width: 100%; min-height: 320px; height: 320px; }
+.report-location-panel > .report-location-panel__details { padding: 20px clamp(18px, 3vw, 32px) 26px; }
+.report-location-panel__details h3 { font-size: .95rem; }
+.report-location-panel__details .report-location-details { margin-top: 18px; }
+.report-evidence-analysis-panel figure { margin: 0; }
+.report-evidence-analysis-panel__evidence img,
+.report-analysis-panel__photo img { display: block; max-width: 100%; width: 100%; max-height: 440px; object-fit: contain; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-subtle); }
+.report-evidence-analysis-panel figcaption { margin-top: 8px; color: var(--ink-muted); font-size: .75rem; }
+.report-details-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 18px 0 28px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.report-details-meta dt { display: flex; align-items: center; gap: 6px; color: var(--ink-muted); font-size: .72rem; font-weight: 750; }
+.report-details-meta dd { margin: 7px 0 0; overflow-wrap: anywhere; }
+.report-details-panel h3 { font-size: .95rem; }
+.report-details-panel__note { margin-top: 8px; color: var(--ink-muted); font-size: .76rem; }
+.report-details-panel__fallback,
+.report-details-panel .ai-report-content dd { white-space: pre-line; overflow-wrap: anywhere; text-align: justify; text-justify: inter-word; line-height: 1.65; }
+.report-details-panel__audit,
+.report-analysis-panel__audit { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+.report-details-panel__audit summary,
+.report-analysis-panel__audit summary { cursor: pointer; font-weight: 700; }
+.report-analysis-panel__photo { margin: 18px 0 !important; }
+.report-evidence-analysis-panel__analysis .report-analysis-panel__photo { margin: 0 !important; }
+.report-analysis-panel__items { display: grid; gap: 10px; padding: 0; margin: 16px 0 0; list-style: none; }
+.report-analysis-panel__items li { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
+.report-analysis-panel__items span,
+.report-analysis-panel__items small { color: var(--ink-muted); }
+@media (max-width: 760px) {
+  .report-evidence-analysis-panel__grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .report-details-meta { grid-template-columns: 1fr; gap: 12px; }
+  .report-location-panel .location-map-shell,
+  .report-location-panel .location-map,
+  .report-location-panel .map-unavailable { min-height: 240px; height: 240px; }
+  .report-details-panel .ai-report-content dd { text-align: left; }
+}

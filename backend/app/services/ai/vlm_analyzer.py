@@ -80,7 +80,7 @@ Rules:
 2. Do not invent or infer hidden objects.
 3. Prefer concrete names such as plastic bottle, drink can, cardboard box,
    food wrapper, mattress, or refrigerator.
-4. Do not use vague object names such as waste, trash, object, or material.
+4. Do not use vague object names such as waste, object, or material.
 5. suggested_category must be exactly one of: Non-Recyclable,
    Recyclable Waste, Bulky Waste, or Unknown.
 6. Use Unknown when the visible evidence is insufficient for a category.

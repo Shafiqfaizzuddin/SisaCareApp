@@ -22,7 +22,8 @@ web server at `https://sisacare.online`. The laptop must remain awake and online
    paired with the previous client for its separate redirect flow.
    The `SisaCare Incident Map` JavaScript Map ID and a browser API key now live in
    the same Google Cloud project. The key permits `https://sisacare.online/*`,
-   `http://localhost:5173/*`, and `http://127.0.0.1:5173/*`, and is limited to
+   `http://localhost:5173/*`, `http://127.0.0.1:5173/*`,
+   `http://localhost:8001/*`, and `http://127.0.0.1:8001/*`, and is limited to
    Maps JavaScript, Places API (New), and Geocoding API. Build from `frontend` with
    `npm run build` after any frontend environment change.
 4. Start Florence-2 once from the repository root:

@@ -3,8 +3,6 @@ import {
   ExternalLink,
   LayoutDashboard,
   LogOut,
-  Settings,
-  Recycle,
   BookOpen,
   Users,
 } from 'lucide-react'
@@ -36,13 +34,8 @@ export function AdminLayout() {
             <ClipboardList size={18} />
             {tr('Aduan', 'Reports')}
           </Link>
-          <NavLink to="/admin/recycling-points"><Recycle size={18} />{tr('Lokasi kitar semula', 'Recycling locations')}</NavLink>
           <NavLink to="/admin/learn"><BookOpen size={18} />{tr('Kandungan pembelajaran', 'Learn content')}</NavLink>
           <NavLink to="/admin/staff"><Users size={18} />{tr('Petugas dan pemandu', 'Staff and drivers')}</NavLink>
-          <span className="admin-sidebar__disabled">
-            <Settings size={18} />
-            {tr('Tetapan', 'Settings')}
-          </span>
         </nav>
         <div className="admin-sidebar__footer">
           <Link to="/" aria-label={tr('Laman awam', 'Public site')} title={tr('Laman awam', 'Public site')}>
