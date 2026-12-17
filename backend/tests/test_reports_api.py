@@ -702,15 +702,12 @@ def test_admin_verification_is_idempotent_and_creates_no_campus_reward(
         "report_id": report_id,
         "validation_status": "valid",
         "status": "verified",
-        "reward_awarded": False,
-        "reward_points": 0,
     }
     assert retried_validation.status_code == 200
-    assert retried_validation.json()["reward_awarded"] is False
-    assert retried_validation.json()["reward_points"] == 0
+    assert retried_validation.json() == first_validation.json()
     reopened = client.get(f"/api/reports/{report_id}")
     assert reopened.status_code == 200
-    assert reopened.json()["reward_points"] == 0
+    assert "reward_points" not in reopened.json()
 
     with sqlite3.connect(report_repository.DATABASE_PATH) as database:
         report = database.execute(
@@ -750,7 +747,7 @@ def test_invalid_report_cannot_generate_a_reward_or_be_revalidated(
     )
 
     assert invalid.status_code == 200
-    assert invalid.json()["reward_awarded"] is False
+    assert "reward_awarded" not in invalid.json()
     assert invalid.json()["status"] == "rejected"
     assert reversal.status_code == 409
     with sqlite3.connect(report_repository.DATABASE_PATH) as database:
@@ -867,7 +864,7 @@ def test_admin_report_reads_include_saved_ai_detections(
     detail = detail_response.json()
     assert detail["reference"] == submission.json()["reference"]
     assert detail["generated_report"] == GENERATED_REPORT
-    assert detail["reward_points"] == 0
+    assert "reward_points" not in detail
     assert detail["summary"] == "The user-edited final summary."
     assert detail["final_categories"] == ["Recyclable Waste"]
     assert detail["confirmed_results"]["items"] == submission_payload(draft_id)["confirmed_items"]

@@ -1,8 +1,17 @@
 # Cloudflare demo deployment for sisacare.online
 
-This setup keeps the application, Florence-2, Ollama, SQLite and uploaded report
-photos on the presentation laptop. Cloudflare Tunnel publishes only the FastAPI
-web server at `https://sisacare.online`. The laptop must remain awake and online.
+**Current live runtime:** Docker Compose now runs the API, Florence-2,
+Ollama, and the Cloudflare connector on the laptop. See
+[live Docker stack](docker-live.md). The native Windows startup instructions
+below are historical reference only; they are not a safe data rollback after
+new reports are written to Supabase.
+
+The live stack keeps the application, Florence-2, and Ollama on the presentation
+laptop. Permanent application records and report photos now use Supabase
+PostgreSQL and private Storage. Cloudflare Tunnel publishes only the FastAPI web
+server at `https://sisacare.online`. The laptop must remain awake and online.
+
+## Archived native deployment steps
 
 ## Prepare the local application
 
@@ -88,7 +97,7 @@ Tunnel routes. Do not start a second Florence worker on the same port.
 
 Test from a phone on mobile data: website, email/password and Google sign-in,
 photo analysis, incident map, report submission, admin review and email links.
-The backend uses one worker so its email outbox and SQLite writes remain within
-the existing prototype architecture. Keep the laptop powered and disable sleep
+The backend uses one worker for the existing prototype architecture. Keep the
+laptop powered and disable sleep
 for the presentation. Supabase free projects may pause after inactivity, so
 check the hosted project before demo day.

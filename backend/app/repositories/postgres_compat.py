@@ -23,6 +23,8 @@ class Record(dict):
 
 
 def _record_factory(cursor: Any):
+    if cursor.description is None:
+        return tuple
     names = [column.name for column in cursor.description]
 
     def make(values: Iterable[Any]) -> Record:

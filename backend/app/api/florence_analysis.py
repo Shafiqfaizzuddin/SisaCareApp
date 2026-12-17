@@ -181,8 +181,10 @@ async def _resolve_visual_candidates(preview_path: Path, detections: list[dict[s
         return VisualFallbackError("VISION_LIMIT", "Too many ambiguous detections for one local analysis. Try a clearer photo or smaller scene.")
     with Image.open(preview_path) as source:
         image = source.convert("RGB")
-    for start in range(0, len(candidates), 4):
-        batch = candidates[start:start + 4]
+    # The installed Qwen-VL context fits a scene plus two crops. Larger
+    # batches exceeded its 4096-token window in the Docker GPU trial.
+    for start in range(0, len(candidates), 2):
+        batch = candidates[start:start + 2]
         async with _visual_limit:
             if len(batch) > 1:
                 try:

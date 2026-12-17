@@ -191,8 +191,6 @@ export async function fetchPersistedReport(
   const report: AdminReportDetail = {
     ...summary,
     reportLocation: mapReportLocation(value),
-    rewardPoints:
-      typeof value.reward_points === 'number' ? value.reward_points : 0,
     assignedTeam: typeof value.assigned_team === 'string' ? value.assigned_team : null,
     activeAssigneeId: typeof value.active_assignee_id === 'string' ? value.active_assignee_id : null,
     resolutionDetails: typeof value.resolution_details === 'string' ? value.resolution_details : null,
@@ -300,9 +298,7 @@ export async function validatePersistedReport(
     !isObject(value) ||
     typeof value.report_id !== 'string' ||
     (value.validation_status !== 'valid' && value.validation_status !== 'invalid') ||
-    typeof value.status !== 'string' ||
-    typeof value.reward_awarded !== 'boolean' ||
-    typeof value.reward_points !== 'number'
+    typeof value.status !== 'string'
   ) {
     throw new Error('The validation service returned an unexpected result.')
   }
@@ -310,8 +306,6 @@ export async function validatePersistedReport(
     reportId: value.report_id,
     validationStatus: value.validation_status,
     status: value.status as ReportStatus,
-    rewardAwarded: value.reward_awarded,
-    rewardPoints: value.reward_points,
   }
 }
 

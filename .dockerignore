@@ -1,0 +1,12 @@
+**
+!backend/
+!backend/pyproject.toml
+!backend/container-constraints.txt
+!backend/app/
+!backend/app/**
+!frontend/
+!frontend/dist/
+!frontend/dist/**
+!ai/
+!ai/config/
+!ai/config/**

@@ -20,7 +20,8 @@ INITIAL_ARTICLES = (
 
 
 def _initialize(db: sqlite3.Connection) -> None:
-    db.execute("""CREATE TABLE IF NOT EXISTS education_articles (
+    if get_settings().persistence_backend != "postgres":
+        db.execute("""CREATE TABLE IF NOT EXISTS education_articles (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL,
         summary TEXT NOT NULL,
@@ -36,7 +37,6 @@ def _initialize(db: sqlite3.Connection) -> None:
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
     )""")
-    if get_settings().persistence_backend != "postgres":
         existing = {row["name"] for row in db.execute("PRAGMA table_info(education_articles)")}
         for column in ("title_ms", "summary_ms", "body_ms", "image_alt_ms"):
             if column not in existing:

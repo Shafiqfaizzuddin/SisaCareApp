@@ -1,0 +1,20 @@
+ARG API_BASE_IMAGE=sisacare-ai-api:latest
+FROM ${API_BASE_IMAGE}
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+# Reuse the existing trial image with pinned Python dependencies. Rebuild that
+# base with `docker compose build api` if its dependency image is unavailable.
+WORKDIR /app
+COPY backend/app /app/backend/app
+RUN mkdir -p /app/runtime
+
+# The public VITE_* values are compiled into this production build on the host.
+# Runtime secrets and application data are never part of the image context.
+COPY frontend/dist /app/frontend/dist
+COPY ai/config /app/ai/config
+
+WORKDIR /app/backend
+EXPOSE 8000
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

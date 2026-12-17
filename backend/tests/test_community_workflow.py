@@ -27,7 +27,7 @@ def community_db(monkeypatch, tmp_path):
 def test_verify_assign_resolve_records_audit_without_rewards(community_db):
     verified = reports.validate_report("report-1", "valid", "admin-1")
     assert verified["status"] == "verified"
-    assert verified["reward_points"] == 0
+    assert "reward_points" not in verified
     assigned = reports.transition_report("report-1", "assign", "admin-1", assigned_team="Team A")
     assert assigned["status"] == "in_progress"
     resolved = reports.transition_report("report-1", "resolve", "admin-1", resolution_details="Collected by Team A")

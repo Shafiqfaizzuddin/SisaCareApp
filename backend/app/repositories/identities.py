@@ -220,30 +220,22 @@ def read_identity(user_id: str, email: str, *, email_verified: bool) -> dict[str
         database.execute("INSERT OR IGNORE INTO member_identities (user_id) VALUES (?)", (user_id,))
         row = database.execute("SELECT * FROM member_identities WHERE user_id = ?", (user_id,)).fetchone()
         result = dict(row)
+        matric_review_table = database.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'matric_reviews'"
+        ).fetchone()
         result["e_merit_identity_eligible"] = (
             row["claimed_affiliation"] == "student"
             and row["verified_affiliation"] == "student"
             and row["matric_status"] == "verified"
+            and matric_review_table is not None
             and database.execute(
                 "SELECT 1 FROM matric_reviews WHERE user_id = ? AND decision = 'verified' LIMIT 1",
                 (user_id,),
             ).fetchone() is not None
         )
-        reward_table = database.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'reward_events'"
-        ).fetchone()
-        earned = database.execute(
-            f"""SELECT COALESCE(SUM(signed_amount), 0) FROM reward_events
-               WHERE user_id = ? AND {_ELIGIBLE_REWARD_FILTER}""",
-            (user_id,),
-        ).fetchone()[0] if reward_table and "e_merit_classification" in {
-            column["name"] for column in database.execute("PRAGMA table_info(reward_events)")
-        } else 0
-        reserved = database.execute(
-            "SELECT COALESCE(SUM(points_reserved), 0) FROM e_merit_eligibility WHERE user_id = ? AND status IN ('pending_approval', 'approved', 'converted')",
-            (user_id,),
-        ).fetchone()[0]
-        result["e_merit_available_points"] = max(0, earned - reserved)
+        # This compatibility field is inert in the community application.
+        # Google sign-in and identity reads must never query retired rewards.
+        result["e_merit_available_points"] = 0
         return result
 
 

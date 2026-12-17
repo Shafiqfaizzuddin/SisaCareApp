@@ -1,6 +1,8 @@
 """Local visual resolution is schema checked and never fabricates a category."""
 
 import asyncio
+import base64
+import io
 import json
 from types import SimpleNamespace
 
@@ -109,6 +111,33 @@ def test_batch_preserves_ids_and_rejects_omissions(monkeypatch):
     with pytest.raises(VisualFallbackError) as error:
         asyncio.run(resolve_batch(Image.new("RGB", (64, 64)), detections, client=invalid))
     assert error.value.code == "VISION_INVALID_OUTPUT"
+
+
+def test_visual_batch_bounds_each_image_for_local_context(monkeypatch):
+    monkeypatch.setattr(visual_fallback, "get_settings", _settings)
+    detections = [{"id": f"det-{index}", "label": "bottle",
+                   "bounding_box": {"x1": 150 + index * 280, "y1": 200,
+                                    "x2": 370 + index * 280, "y2": 720}}
+                  for index in range(2)]
+    answers = [{"detection_id": item["id"], **json.loads(_answer())} for item in detections]
+    client = FakeClient([json.dumps({"results": answers})])
+    image = Image.new("RGB", (1600, 1200), "white")
+
+    results = asyncio.run(resolve_batch(image, detections, client=client))
+
+    assert set(results) == {item["id"] for item in detections}
+    images = client.payloads[0]["images"]
+    assert len(images) == 3
+    for encoded in images:
+        with Image.open(io.BytesIO(base64.b64decode(encoded))) as decoded:
+            assert max(decoded.size) <= 640
+
+
+def test_category_name_cannot_be_used_as_material():
+    value = json.loads(_answer("plastic bag", "Non-Recyclable Waste"))
+    value["material"] = "Non-Recyclable Waste"
+    with pytest.raises(ValueError, match="physical material"):
+        visual_fallback._validated(value)
 
 
 def test_visual_bulky_assessment_persists_without_claiming_user_confirmation():

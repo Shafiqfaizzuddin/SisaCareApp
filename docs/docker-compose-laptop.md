@@ -1,5 +1,10 @@
 # Docker Compose on the Windows demonstration laptop
 
+**Current live deployment:** The public site now uses the separate
+`compose.live.yaml` stack, including Cloudflare Tunnel. See
+[live Docker stack](docker-live.md). This page documents the isolated trial
+and retains its dated measurements for comparison.
+
 This is an incremental alternative to `scripts/start-cloudflare-demo.ps1`.
 The public hostname stays `sisacare.online`. During the first stage,
 `cloudflared` remains the existing Windows process and continues to route to
@@ -113,10 +118,10 @@ photo, not a throughput or accuracy evaluation.
 The local `qwen2.5vl:3b` model resolved one generic bottle as plastic waste,
 but its cold response took about 80 seconds. A four-detection visual batch
 failed because its 5,718-token request exceeded Ollama's 4,096-token context.
-This is a **live-cutover blocker** for photos with several ambiguous objects.
-Fix and retest the visual batch's image/token budget and the public request
-duration before routing `sisacare.online` to the Compose API. Merely raising
-the timeout would not make this workflow faster.
+This was a live-cutover blocker in the original four-crop batch. The live
+stack limits visual batches to two crops and bounds their dimensions. A
+two-crop request was retested against the installed local model. This is a
+resource-fit check, not an accuracy evaluation.
 
 The reporting model (`llama3.2`) was reachable through the private network.
 Its sample output asserted an unconfirmed quantity and location; the existing

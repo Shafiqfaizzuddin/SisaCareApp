@@ -82,7 +82,6 @@ html {
 }
 
 body {
-  min-width: 320px;
   min-height: 100vh;
   margin: 0;
   background: var(--page-bg);
@@ -2127,6 +2126,17 @@ a:focus-visible {
   margin: 0 8px 38px;
 }
 
+.admin-sidebar__menu {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.admin-sidebar__toggle { display: none; }
+.admin-sidebar__header-controls,
+.admin-sidebar__identity { display: none; }
+
 .admin-sidebar .brand__name,
 .admin-sidebar .brand__name span {
   color: #ffffff;
@@ -2353,6 +2363,7 @@ a:focus-visible {
 
 .search-field {
   position: relative;
+  min-width: 0;
 }
 
 .search-field svg {
@@ -2364,6 +2375,7 @@ a:focus-visible {
 
 .search-field input {
   width: 250px;
+  min-width: 0;
   height: 38px;
   padding: 0 10px 0 36px;
   border: 1px solid var(--line-strong);
@@ -4642,6 +4654,26 @@ a:focus-visible {
   .login-panel { min-width: 0; padding: 40px 24px; }
 }
 
+.report-list .admin-panel__heading { align-items: stretch; flex-direction: column; }
+.report-list .report-filters { width: 100%; }
+.report-list .search-field { width: min(320px, 100%); }
+.report-list .search-field input { width: 100%; }
+@media (max-width: 600px) {
+  .report-list .search-field { width: 100%; }
+}
+
+.admin-shell .report-table .icon-button,
+.admin-shell .admin-sidebar__footer a { width: 44px; min-height: 44px; height: 44px; }
+.admin-shell .language-toggle button { min-width: 44px; min-height: 44px; }
+.admin-shell .dt-container .dt-paging { display: flex; flex-wrap: wrap; justify-content: center; }
+.admin-shell .dt-container .dt-paging .dt-paging-button {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+}
+
 @media (max-width: 820px) {
   .admin-content { padding: 24px clamp(12px, 3vw, 24px); }
   .admin-sidebar nav {
@@ -4987,4 +5019,146 @@ a:focus-visible {
   .report-location-panel .location-map,
   .report-location-panel .map-unavailable { min-height: 240px; height: 240px; }
   .report-details-panel .ai-report-content dd { text-align: left; }
+}
+
+/* The admin sidebar becomes a single dropdown below the brand on phones and tablets. */
+@media (max-width: 900px) {
+  .admin-shell:not(.staff-shell) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max-content minmax(0, 1fr);
+  }
+  .admin-shell:not(.staff-shell) .admin-sidebar {
+    position: relative;
+    z-index: 5;
+    width: 100%;
+    height: auto;
+    padding: 12px 15px;
+    border-right: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+  }
+  .admin-shell:not(.staff-shell) .admin-sidebar .brand { min-width: 0; margin: 0; }
+  .admin-shell:not(.staff-shell) .admin-topbar { display: none; }
+  .admin-shell:not(.staff-shell) .admin-sidebar__header-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .admin-shell:not(.staff-shell) .admin-sidebar__header-controls .language-toggle,
+  .admin-shell:not(.staff-shell) .admin-sidebar__header-controls .theme-toggle {
+    color: #eef5f0;
+    background: #183829;
+    border-color: #42614f;
+  }
+  .admin-shell:not(.staff-shell) .admin-sidebar__header-controls .language-toggle button { color: #eef5f0; }
+  .admin-shell:not(.staff-shell) .admin-sidebar__header-controls .language-toggle button[aria-pressed='true'] {
+    color: #fff;
+    background: #357f56;
+  }
+  .admin-shell:not(.staff-shell) .admin-sidebar__header-controls .theme-toggle {
+    width: 44px;
+    min-height: 44px;
+    margin: 0;
+  }
+  .admin-shell:not(.staff-shell) .admin-sidebar__toggle {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid #42614f;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    background: #183829;
+    cursor: pointer;
+  }
+  .admin-shell:not(.staff-shell) .admin-sidebar__toggle:focus-visible {
+    outline: 3px solid #e1bc72;
+    outline-offset: 2px;
+  }
+  .admin-shell:not(.staff-shell) .admin-sidebar__menu {
+    grid-column: 1 / -1;
+    display: none;
+    width: 100%;
+    min-width: 0;
+    padding-top: 10px;
+    border-top: 1px solid #42614f;
+  }
+  .admin-shell:not(.staff-shell) .admin-sidebar__menu--open { display: grid; }
+  .admin-shell:not(.staff-shell) .admin-sidebar nav {
+    grid-column: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .admin-shell:not(.staff-shell) .admin-sidebar nav a {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    flex: none;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    font-size: .85rem;
+    line-height: 1.25;
+    text-align: left;
+  }
+  .admin-shell:not(.staff-shell) .admin-sidebar nav a svg { display: none; }
+  .admin-shell:not(.staff-shell) .admin-sidebar__identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    margin-top: 8px;
+    padding: 8px 12px;
+    color: #fff;
+    font-size: .82rem;
+  }
+  .admin-shell:not(.staff-shell) .admin-sidebar__identity span {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    color: #123026;
+    background: #dbb56d;
+    font-weight: 800;
+  }
+  .admin-shell:not(.staff-shell) .admin-sidebar__identity strong {
+    min-width: 0;
+    color: #fff;
+    overflow-wrap: anywhere;
+  }
+  .admin-shell:not(.staff-shell) .admin-sidebar__footer {
+    grid-column: auto;
+    grid-row: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #42614f;
+  }
+  .admin-shell:not(.staff-shell) .admin-sidebar__footer a {
+    width: 100%;
+    height: auto;
+    min-height: 44px;
+    justify-content: center;
+    border: 1px solid #42614f;
+    font-size: .8rem;
+  }
+}
+@media (max-width: 420px) {
+  .admin-shell:not(.staff-shell) .admin-sidebar { padding-inline: 10px; gap: 4px; }
+  .admin-shell:not(.staff-shell) .admin-sidebar .brand { gap: 5px; }
+  .admin-shell:not(.staff-shell) .admin-sidebar .brand__name { font-size: .9rem; }
+  .admin-shell:not(.staff-shell) .admin-sidebar__header-controls { gap: 4px; }
+}
+@media (max-width: 340px) {
+  .admin-shell:not(.staff-shell) .admin-sidebar .brand__name { display: none; }
 }

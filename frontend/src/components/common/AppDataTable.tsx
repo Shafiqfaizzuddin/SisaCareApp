@@ -18,7 +18,12 @@ interface AppDataTableProps<T extends object> {
 
 export function AppDataTable<T extends object>({ data, children, className = '', options }: AppDataTableProps<T>) {
   return <DataTable data={data} className={`display ${className}`.trim()}
-    options={{ responsive: true, autoWidth: false, pageLength: 10, order: [], ...options }}>
+    options={{
+      // React column renderers place DOM nodes in cells. Responsive's default
+      // string renderer turns those nodes into "[object HTMLDivElement]".
+      responsive: { details: { type: 'inline', renderer: 'listHiddenNodes' } },
+      autoWidth: false, pageLength: 10, order: [], ...options,
+    }}>
     {children}
   </DataTable>
 }

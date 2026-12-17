@@ -88,8 +88,8 @@ def _email_verified(identity: dict) -> bool:
     return False
 
 
-async def _ensure_auth_user(user_id: str) -> dict:
-    try: UUID(user_id)
+async def _ensure_auth_user(user_id: str | UUID) -> dict:
+    try: user_id = str(UUID(str(user_id)))
     except ValueError as exc: raise HTTPException(422, "A valid Supabase Auth user UUID is required.") from exc
     settings = get_settings()
     key = settings.supabase_service_role_key.get_secret_value()

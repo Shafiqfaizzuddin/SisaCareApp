@@ -112,6 +112,24 @@ def test_supabase_invitation_is_server_only_and_uses_configured_redirect(monkeyp
     assert request.read() == b'{"email":"worker@example.com","data":{"full_name":"Worker"}}'
 
 
+def test_staff_lookup_accepts_postgres_uuid_values(monkeypatch):
+    user_id = uuid4()
+    requests = []
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"id": str(user_id), "email": "worker@example.com"})
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(collection.httpx, "AsyncClient", lambda **kwargs: real_client(
+        transport=httpx.MockTransport(handler), **kwargs))
+    monkeypatch.setattr(collection, "get_settings", lambda: Settings(
+        _env_file=None, supabase_url="https://project.supabase.co",
+        supabase_publishable_key="public-key",
+        supabase_service_role_key="server-secret"))
+
+    assert asyncio.run(collection._ensure_auth_user(user_id))["id"] == str(user_id)
+    assert requests[0].url.path == f"/auth/v1/admin/users/{user_id}"
+
+
 def test_duplicate_auth_account_does_not_create_local_grant(isolated_grants, monkeypatch):
     real_client = httpx.AsyncClient
     monkeypatch.setattr(collection.httpx, "AsyncClient", lambda **kwargs: real_client(

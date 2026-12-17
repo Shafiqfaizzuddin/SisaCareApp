@@ -14,7 +14,6 @@ from typing import Any, Mapping
 from uuid import uuid4
 
 from app.core.config import get_settings
-from app.core.reward_policy import REPORT_POINTS, SPLIT_OFFSET_REASON
 from app.services.ai.waste_rules import classify_item
 from app.services.ai.grouping_service import group_report_observations
 from app.services.ai.florence_preview import save_florence_preview
@@ -25,7 +24,6 @@ _settings = get_settings()
 DATABASE_PATH = _settings.database_path
 REPORT_ASSETS_DIR = _settings.report_assets_dir
 REPORT_ASSET_URL_PREFIX = "/api/reports/files"
-REPORT_VALIDATION_REWARD_POINTS = REPORT_POINTS
 
 
 class DraftNotFoundError(LookupError):
@@ -73,8 +71,8 @@ def _queue_email(database: sqlite3.Connection, report_id: str, event_type: str, 
         database.execute(
             """INSERT INTO notifications
                (report_id, recipient_id, event_type, channel, outbox_event_key)
-               SELECT r.id, u.id, ?, 'email', ? FROM reports r
-               LEFT JOIN auth.users u ON u.id::text = r.user_id
+               SELECT r.id, p.user_id, ?, 'email', ? FROM reports r
+               LEFT JOIN sisacare.profiles p ON p.user_id::text = r.user_id
                WHERE r.id = ? ON CONFLICT (outbox_event_key) DO NOTHING""",
             (event_type, event_key, report_id),
         )
@@ -1599,10 +1597,6 @@ def get_report(report_id: str) -> dict[str, Any] | None:
             """,
             (report_id,),
         ).fetchall()
-        reward_points = database.execute(
-            "SELECT COALESCE(SUM(points), 0) FROM reward_events WHERE report_id = ?",
-            (report_id,),
-        ).fetchone()[0]
         generated_report = None
         if report["analysis_id"]:
             draft = database.execute(
@@ -1681,7 +1675,6 @@ def get_report(report_id: str) -> dict[str, Any] | None:
         "resolution_seconds": report["resolution_seconds"] if "resolution_seconds" in report.keys() else None,
         "status_events": [dict(event) for event in status_events],
         "validation_status": report["validation_status"],
-        "reward_points": int(reward_points),
         "validated_at": report["validated_at"],
         "reporter_role": report["reporter_role"],
         "reporter": (
@@ -1724,63 +1717,12 @@ def get_report(report_id: str) -> dict[str, Any] | None:
 
 
 def get_member_dashboard(user_id: str, *, report_limit: int = 5) -> dict[str, Any]:
-    """Return reward totals, rank, and recent reports for one member."""
+    """Return one member's recent reports without querying retired rewards."""
     if report_limit <= 0:
         raise ValueError("Report limit must be positive.")
 
     with _connect() as database:
         initialize_database(database)
-        statistics = database.execute(
-            """
-            WITH member_totals AS (
-                SELECT
-                    user_id,
-                    SUM(points) AS points,
-                    SUM(CASE WHEN transaction_type = 'report_award' THEN 1 ELSE 0 END) AS valid_reports
-                FROM reward_events
-                WHERE data_origin != 'demo'
-                GROUP BY user_id
-            ),
-            current_member AS (
-                SELECT
-                    COALESCE(
-                        (SELECT points FROM member_totals WHERE user_id = ?),
-                        0
-                    ) AS points,
-                    COALESCE(
-                        (SELECT valid_reports FROM member_totals WHERE user_id = ?),
-                        0
-                    ) AS valid_reports
-            )
-            SELECT
-                points,
-                valid_reports,
-                CASE
-                    WHEN points = 0 THEN NULL
-                    ELSE 1 + (
-                        SELECT COUNT(*)
-                        FROM member_totals
-                        WHERE member_totals.points > current_member.points
-                    )
-                END AS rank
-            FROM current_member
-            """,
-            (user_id, user_id),
-        ).fetchone()
-        earned_rank = database.execute("""
-            WITH earned AS (
-              SELECT e.user_id, SUM(e.signed_amount) AS lifetime_points
-              FROM reward_events e JOIN public_participants p ON p.user_id = e.user_id
-              WHERE (e.transaction_type IN ('report_award', 'recycling_award') OR e.reason = 'split_incident_cap_offset')
-                AND e.data_origin = 'production'
-                AND p.role = 'user' AND p.visible = 1 AND p.disabled = 0 AND p.deleted = 0
-                AND p.data_origin = 'production'
-              GROUP BY e.user_id
-            )
-            SELECT CASE WHEN mine.lifetime_points IS NULL THEN NULL ELSE
-              1 + (SELECT COUNT(*) FROM earned others WHERE others.lifetime_points > mine.lifetime_points) END AS rank
-            FROM (SELECT (SELECT lifetime_points FROM earned WHERE user_id = ?) AS lifetime_points) mine
-        """, (user_id,)).fetchone()
         reports = database.execute(
             """
             SELECT
@@ -1799,9 +1741,6 @@ def get_member_dashboard(user_id: str, *, report_limit: int = 5) -> dict[str, An
         ).fetchall()
 
     return {
-        "points": int(statistics["points"]),
-        "valid_reports": int(statistics["valid_reports"]),
-        "rank": int(earned_rank["rank"]) if earned_rank["rank"] is not None else None,
         "reports": [
             {
                 "id": report["id"],
@@ -1849,8 +1788,8 @@ def register_public_participant(user_id: str, role: str, email: str = "") -> Non
             return
         if get_settings().persistence_backend == "postgres":
             database.execute(
-                """INSERT INTO profiles (user_id) SELECT id FROM auth.users
-                   WHERE id = ?::uuid ON CONFLICT DO NOTHING""",
+                """INSERT INTO profiles (user_id) VALUES (?::uuid)
+                   ON CONFLICT DO NOTHING""",
                 (user_id,),
             )
             for _ in range(5):
@@ -1958,8 +1897,6 @@ def validate_report(
                 "report_id": report_id,
                 "validation_status": current_validation,
                 "status": report["status"],
-                "reward_awarded": False,
-                "reward_points": 0,
             }
 
         report_status = "verified" if validation_status == "valid" else "rejected"
@@ -1992,8 +1929,6 @@ def validate_report(
             "report_id": report_id,
             "validation_status": validation_status,
             "status": report_status,
-            "reward_awarded": False,
-            "reward_points": 0,
         }
     except Exception:
         database.rollback()

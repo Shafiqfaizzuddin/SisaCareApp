@@ -292,7 +292,6 @@ export interface AdminReportDetail {
   siteNotes: string
   status: ReportStatus
   validationStatus: ValidationStatus
-  rewardPoints: number
   assignedTeam?: string | null
   activeAssigneeId?: string | null
   resolutionDetails?: string | null
@@ -322,8 +321,6 @@ export interface ReportValidationResult {
   reportId: string
   validationStatus: Exclude<ValidationStatus, 'pending'>
   status: ReportStatus
-  rewardAwarded: boolean
-  rewardPoints: number
 }
 
 export interface MemberReportSummary {
@@ -336,8 +333,5 @@ export interface MemberReportSummary {
 }
 
 export interface MemberDashboardData {
-  points: number
-  validReports: number
-  rank?: number
   reports: MemberReportSummary[]
 }

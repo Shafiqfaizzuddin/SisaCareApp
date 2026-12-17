@@ -1,4 +1,5 @@
 from pathlib import Path
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
@@ -55,7 +56,7 @@ def member_api(
     app.dependency_overrides.clear()
 
 
-def test_member_dashboard_uses_owned_reports_without_new_rewards() -> None:
+def test_member_dashboard_uses_owned_reports_without_reward_data() -> None:
     report_repository.register_public_participant("member-1", "user")
     report_repository.register_public_participant("member-2", "user")
     pending = report_repository.create_report(report_submission("member-1", 1))
@@ -72,9 +73,7 @@ def test_member_dashboard_uses_owned_reports_without_new_rewards() -> None:
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["points"] == 0
-    assert payload["valid_reports"] == 0
-    assert payload["rank"] is None
+    assert set(payload) == {"reports"}
     assert {report["id"] for report in payload["reports"]} == {
         pending["id"],
         validated["id"],
@@ -82,15 +81,35 @@ def test_member_dashboard_uses_owned_reports_without_new_rewards() -> None:
     assert all(report["location"].startswith("Location") for report in payload["reports"])
 
 
-def test_member_without_rewards_is_unranked() -> None:
+def test_member_dashboard_returns_reports_without_reward_fields() -> None:
     report_repository.create_report(report_submission("member-1", 1))
 
     response = client.get("/api/members/me/dashboard")
 
     assert response.status_code == 200
-    assert response.json()["points"] == 0
-    assert response.json()["valid_reports"] == 0
-    assert response.json()["rank"] is None
+    assert set(response.json()) == {"reports"}
+
+
+def test_retired_reward_table_does_not_hide_member_or_admin_reports(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    own = report_repository.create_report(report_submission("member-1", 1))
+    other = report_repository.create_report(report_submission("member-2", 2))
+    with sqlite3.connect(report_repository.DATABASE_PATH) as database:
+        database.execute("DROP TABLE reward_events")
+    # Supabase owns its schema and does not recreate retired tables at runtime.
+    monkeypatch.setattr(report_repository, "initialize_database", lambda _database=None: None)
+
+    response = client.get("/api/members/me/dashboard")
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()["reports"]] == [own["id"]]
+    assert set(response.json()) == {"reports"}
+
+    assert {item["id"] for item in report_repository.list_reports()} == {own["id"], other["id"]}
+    detail = report_repository.get_report(own["id"])
+    assert detail is not None
+    assert detail["reference"] == own["reference"]
+    assert "reward_points" not in detail
 
 
 def test_admin_cannot_use_member_dashboard() -> None:

@@ -112,16 +112,6 @@ export async function fetchMemberDashboard(
   }
   if (
     !isObject(value) ||
-    typeof value.points !== 'number' ||
-    !Number.isInteger(value.points) ||
-    value.points < 0 ||
-    typeof value.valid_reports !== 'number' ||
-    !Number.isInteger(value.valid_reports) ||
-    value.valid_reports < 0 ||
-    (value.rank !== null &&
-      (typeof value.rank !== 'number' ||
-        !Number.isInteger(value.rank) ||
-        value.rank <= 0)) ||
     !Array.isArray(value.reports)
   ) {
     throw new MemberDashboardRequestError(
@@ -139,9 +129,6 @@ export async function fetchMemberDashboard(
   }
 
   return {
-    points: value.points,
-    validReports: value.valid_reports,
-    rank: value.rank ?? undefined,
     reports,
   }
 }

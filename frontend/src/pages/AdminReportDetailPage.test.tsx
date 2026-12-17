@@ -52,7 +52,6 @@ const REPORT: AdminReportDetail = {
   siteNotes: 'Beside the entrance.',
   status: 'processing',
   validationStatus: 'pending',
-  rewardPoints: 0,
   reporterRole: 'user',
   reporter: 'usr-204',
   title: 'Final edited title',

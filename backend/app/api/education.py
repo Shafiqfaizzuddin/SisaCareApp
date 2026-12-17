@@ -55,7 +55,9 @@ class ArticleInput(BaseModel):
 
 
 def _image_dir() -> Path:
-    return get_settings().report_assets_dir / "education"
+    settings = get_settings()
+    return (settings.upload_dir if settings.persistence_backend == "postgres"
+            else settings.report_assets_dir) / "education"
 
 
 @router.get("/articles")
@@ -122,6 +124,7 @@ async def upload_article_image(
             uploaded_storage_key = object_key
             await run_in_threadpool(education.set_storage_image, article_id, destination.name,
                                     article["image_alt"], content_type, digest, byte_size)
+            destination.unlink(missing_ok=True)
         else:
             # Old images are retained on disk for audit and rollback.
             await run_in_threadpool(education.set_image, article_id, destination.name, article["image_alt"])

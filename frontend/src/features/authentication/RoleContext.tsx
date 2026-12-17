@@ -11,7 +11,6 @@ import {
   fetchMemberDashboard,
   MemberDashboardRequestError,
 } from '../members/member-dashboard-api'
-import { memberTitleForPoints } from './member-data'
 import { RoleContext, type RoleContextValue } from './role-context'
 import { AuthenticationError, profileFromAuthUser } from './session'
 import { loadBrowserSession, createBrowserSession, revokeBrowserSession } from './browser-session'
@@ -110,7 +109,6 @@ export function RoleProvider({ children }: { children: ReactNode }) {
       return
     }
 
-    const memberId = user.id
     const controller = new AbortController()
     setIsMemberDataLoading(true)
     setMemberDataError('')
@@ -119,17 +117,6 @@ export function RoleProvider({ children }: { children: ReactNode }) {
       .then((dashboard) => {
         if (controller.signal.aborted) return
         setMemberReports(dashboard.reports)
-        setUser((current) =>
-          current?.id === memberId && current.role === 'user'
-            ? {
-                ...current,
-                points: dashboard.points,
-                validReports: dashboard.validReports,
-                rank: dashboard.rank,
-                title: memberTitleForPoints(dashboard.points),
-              }
-            : current,
-        )
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'AbortError') return

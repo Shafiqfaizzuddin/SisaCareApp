@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -53,6 +56,43 @@ def test_asset_manifest_rejects_missing_private_image(tmp_path: Path) -> None:
     assert any("Missing referenced image" in error for error in errors)
 
 
+def test_cleanup_proof_is_imported_under_its_private_storage_key(tmp_path: Path) -> None:
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.execute("CREATE TABLE reports (id TEXT, original_image TEXT, annotated_image TEXT, after_photo TEXT)")
+    db.execute("CREATE TABLE recycling_actions (id TEXT, original_photo TEXT, proof_photo TEXT)")
+    db.execute("CREATE TABLE education_articles (id TEXT, image_filename TEXT)")
+    db.execute("CREATE TABLE cleanup_proofs (id TEXT, object_key TEXT, sha256 TEXT, byte_size INTEGER)")
+    image = tmp_path / "cleanup" / "r1" / "proof.jpg"
+    image.parent.mkdir(parents=True)
+    image.write_bytes(b"verified proof bytes")
+    db.execute("INSERT INTO cleanup_proofs VALUES (?, ?, ?, ?)",
+               ("proof1", "cleanup/r1/proof.jpg", hashlib.sha256(image.read_bytes()).hexdigest(), image.stat().st_size))
+    assets, errors = migration.asset_manifest(db, tmp_path)
+    assert errors == []
+    assert assets == [("sisacare-private", "cleanup/r1/proof.jpg", image)]
+    image.write_bytes(b"changed")
+    assert any("checksum mismatch" in error for error in migration.asset_manifest(db, tmp_path)[1])
+
+
+def test_migration_includes_staff_notifications_and_report_reference() -> None:
+    assert {"role_grants", "report_assignments", "cleanup_proofs", "notifications",
+            "admin_notification_outbox", "report_reference_counter"} <= set(migration.TABLE_ORDER)
+    assert migration.PRIMARY_KEYS["role_grants"] == ("user_id", "role")
+    assert migration.PRIMARY_KEYS["admin_notification_outbox"] == ("event_key",)
+    assert migration.TABLE_ORDER.index("report_assignments") < migration.TABLE_ORDER.index("cleanup_proofs")
+    assert migration.TABLE_ORDER.index("report_status_events") < migration.TABLE_ORDER.index("admin_notification_outbox")
+
+
+def test_postgres_value_preserves_uuid_and_timestamp_meaning() -> None:
+    user_id = "ef6be64c-45db-47c4-bd46-9a1189bba77c"
+    assert migration.postgres_value("role_grants", "user_id", user_id) == UUID(user_id)
+    assert migration.postgres_value("role_grants", "granted_at", "2026-12-11T10:00:00Z") == (
+        datetime(2026, 12, 11, 10, tzinfo=timezone.utc))
+    assert migration.postgres_value("reports", "created_at", "2026-12-11T10:00:00Z") == (
+        "2026-12-11T10:00:00Z")
+
+
 def test_repeatable_row_import_rejects_conflicting_target(monkeypatch: pytest.MonkeyPatch) -> None:
     source = sqlite3.connect(":memory:")
     source.row_factory = sqlite3.Row
@@ -72,6 +112,12 @@ def test_repeatable_row_import_rejects_conflicting_target(monkeypatch: pytest.Mo
     target.execute("UPDATE reports SET title = 'Changed' WHERE id = 'r1'")
     with pytest.raises(ValueError, match="Conflicting existing row"):
         migration.import_rows(source, Target())
+
+
+def test_import_comparison_allows_float_round_trip_but_rejects_real_change() -> None:
+    assert migration.same_imported_value(6.441437338491065, 6.441437338491064)
+    assert not migration.same_imported_value(6.441437338491065, 6.4414)
+    assert not migration.same_imported_value("6.4414", 6.4414)
 
 
 def test_postgres_adapter_preserves_legacy_parameter_and_row_contract() -> None:

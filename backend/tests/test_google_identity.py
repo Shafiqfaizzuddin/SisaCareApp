@@ -258,6 +258,31 @@ def test_concurrent_google_subject_writes_have_one_owner(
         assert database.execute("SELECT count(*) FROM member_identities WHERE google_sub = 'same-sub'").fetchone()[0] == 1
 
 
+def test_google_completion_survives_retired_merit_tables(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """The live community schema can omit old matric and E-Merit tables."""
+    db_path = tmp_path / "community.db"
+    with sqlite3.connect(db_path) as database:
+        database.execute("""CREATE TABLE member_identities (
+            user_id TEXT PRIMARY KEY, google_sub TEXT UNIQUE,
+            claimed_affiliation TEXT, verified_affiliation TEXT DEFAULT 'pending_verification',
+            matric_status TEXT DEFAULT 'not_submitted')""")
+
+    def connect() -> sqlite3.Connection:
+        database = sqlite3.connect(db_path)
+        database.row_factory = sqlite3.Row
+        return database
+
+    monkeypatch.setattr(identities, "_connect", connect)
+    monkeypatch.setattr(identities, "_initialize", lambda _database: None)
+    saved = identities.save_google_sub("resident-1", "resident@gmail.com", "google-sub-1")
+    assert saved["google_sub"] == "google-sub-1"
+    assert saved["e_merit_identity_eligible"] is False
+    assert saved["e_merit_available_points"] == 0
+    assert identities.google_owner_id("google-sub-1") == "resident-1"
+
+
 def test_staff_is_excluded_from_e_merit_even_with_a_verified_matric(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:

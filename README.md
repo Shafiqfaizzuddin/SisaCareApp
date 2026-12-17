@@ -4,7 +4,7 @@ SisaCare.AI is an AI assisted community waste reporting prototype for residents 
 
 ## Stack and workflow
 
-- React, TypeScript, and Vite frontend; FastAPI and SQLite backend; Supabase Authentication.
+- React, TypeScript, and Vite frontend; FastAPI backend; Supabase PostgreSQL, private Storage, and Authentication for the live site. Local development can use SQLite.
 - Selecting a photo sends it through the authenticated backend to local Florence-2. The backend applies waste rules to candidate objects, then requests an editable draft from local Ollama. A factual template is used if Ollama is unavailable. Analysis and drafting do not require a map or location.
 - The user can optionally expand **Edit analysis / Add details** to correct detections, materials, categories, or quantities. Uncertain items remain marked **Needs Confirmation** and can be sent for admin assessment. The user then confirms one incident pin, reviews the draft, and submits it. Submission does not independently verify AI details; admin verification is separate.
 - Equivalent detections are grouped for the analysis summary and report draft using canonical rule identity, material, category, uncertainty, and handling answers. The displayed detection count is model output, not a verified object quantity. Raw detections, source IDs, boxes, and optional user-provided quantities remain separate in the audit record.
@@ -15,8 +15,9 @@ SisaCare.AI is an AI assisted community waste reporting prototype for residents 
 
 ## Local setup
 
-For an isolated Windows Docker Compose trial that keeps the existing
-Cloudflare Tunnel on the laptop, see [Docker Compose laptop deployment](docs/docker-compose-laptop.md).
+For the live Windows laptop deployment with automatic Docker startup, see
+[live Docker stack](docs/docker-live.md). For an isolated trial, see
+[Docker Compose laptop deployment](docs/docker-compose-laptop.md).
 
 Install Node.js and Python 3.11 or newer. In PowerShell:
 
