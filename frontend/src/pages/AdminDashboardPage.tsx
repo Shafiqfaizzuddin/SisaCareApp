@@ -1,14 +1,14 @@
 import { ArrowUpRight, CheckCircle2, Clock3, Download, Search, TriangleAlert } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { MetricCard } from '../components/admin/MetricCard'
 import { EmailDeliveryPanel } from '../components/admin/EmailDeliveryPanel'
 import { AdminNotificationPanel } from '../components/admin/AdminNotificationPanel'
 import { AppDataTable, Column } from '../components/common/AppDataTable'
-import { GoogleMap, OBSERVED_DENSITY_BANDS } from '../components/location/GoogleMap'
+import { GoogleMap } from '../components/location/GoogleMap'
 import { ReportStatus } from '../components/reports/ReportStatus'
-import { downloadAnalytics, fetchAnalytics, fetchForecast } from '../features/admin-analytics/admin-analytics-api'
-import type { Analytics, AnalyticsFilters, Forecast } from '../features/admin-analytics/admin-analytics-api'
+import { downloadAnalytics, fetchAnalytics, fetchForecast, fetchObservedMap } from '../features/admin-analytics/admin-analytics-api'
+import type { Analytics, AnalyticsFilters, Forecast, ObservedMap, ObservedReportPoint, ObservedSpot } from '../features/admin-analytics/admin-analytics-api'
 import { fetchPersistedReports } from '../features/admin-reports/admin-reports-api'
 import { wasteCategoryOptions } from '../features/reporting/categories'
 import { useLanguage } from '../features/language/LanguageProvider'
@@ -18,13 +18,17 @@ import type { ReportStatus as ReportStatusValue, ReportSummary, WasteCategory } 
 const categoryLabels = Object.fromEntries(
   wasteCategoryOptions.map((category) => [category.value, category.label]),
 ) as Record<WasteCategory, string>
+const AdminDensityMap = lazy(() => import('../components/admin/AdminDensityMap').then(module => ({ default: module.AdminDensityMap })))
 
 type StatusFilter = 'all' | ReportStatusValue
 type CategoryFilter = 'all' | WasteCategory
+const EMPTY_SPOTS: ObservedSpot[] = []
+const EMPTY_REPORT_POINTS: ObservedReportPoint[] = []
 
 export function AdminDashboardPage() {
   const { language, tr } = useLanguage()
   const location = useLocation()
+  const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
   const [category, setCategory] = useState<CategoryFilter>('all')
@@ -38,10 +42,15 @@ export function AdminDashboardPage() {
   const [provenance, setProvenance] = useState<AnalyticsFilters['provenance']>('production')
   const [analytics, setAnalytics] = useState<Analytics | null>(null)
   const [analyticsError, setAnalyticsError] = useState('')
+  const [observedMap, setObservedMap] = useState<ObservedMap | null>(null)
+  const [observedMapError, setObservedMapError] = useState('')
+  const [observedMapLoading, setObservedMapLoading] = useState(true)
+  const [mapRetry, setMapRetry] = useState(0)
   const [areaOptions, setAreaOptions] = useState<string[]>([])
   const [forecast, setForecast] = useState<Forecast | null>(null)
   const [layer, setLayer] = useState<'observed' | 'forecast'>('observed')
-  const [selectedCellKey, setSelectedCellKey] = useState('')
+  const [selectedSpotKey, setSelectedSpotKey] = useState('')
+  const [spotFocusRequest, setSpotFocusRequest] = useState(0)
   const [periodIndex, setPeriodIndex] = useState(0)
   const [exportError, setExportError] = useState('')
 
@@ -64,6 +73,19 @@ export function AdminDashboardPage() {
       .catch(error => { if (!controller.signal.aborted) setAnalyticsError(error instanceof Error ? error.message : 'Analytics unavailable.') })
     return () => controller.abort()
   }, [filters, area])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setObservedMap(null)
+    setObservedMapError('')
+    setObservedMapLoading(true)
+    setSelectedSpotKey('')
+    fetchObservedMap(filters, controller.signal)
+      .then(result => { setObservedMap(result); setObservedMapError('') })
+      .catch(error => { if (!controller.signal.aborted) setObservedMapError(error instanceof Error ? error.message : 'Observed map unavailable.') })
+      .finally(() => { if (!controller.signal.aborted) setObservedMapLoading(false) })
+    return () => controller.abort()
+  }, [filters, mapRetry])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -110,20 +132,16 @@ export function AdminDashboardPage() {
 
   const metrics = analytics?.metrics
   const forecastPeriod = forecast?.periods[periodIndex]
-  const heatPoints = useMemo(() => layer === 'observed'
-    ? (analytics?.observed_heatmap ?? []).map(cell => ({ latitude: cell.center_latitude, longitude: cell.center_longitude,
-      weight: cell.count, cellKey: cell.cell_key,
-      bounds: { south: cell.south, north: cell.north, west: cell.west, east: cell.east } }))
-    : (forecastPeriod?.cells ?? []).map(cell => ({ latitude: cell.center_latitude,
-      longitude: cell.center_longitude, weight: cell.predicted_count })),
-    [layer, analytics?.observed_heatmap, forecastPeriod?.cells])
-  const selectedCell = analytics?.observed_heatmap.find(cell => cell.cell_key === selectedCellKey)
-  const mappedReportCount = (analytics?.observed_heatmap ?? []).reduce((sum, cell) => sum + cell.count, 0)
+  const forecastPoints = useMemo(() => (forecastPeriod?.cells ?? []).map(cell => ({ latitude: cell.center_latitude,
+    longitude: cell.center_longitude, weight: cell.predicted_count })), [forecastPeriod?.cells])
+  const selectedSpot = observedMap?.spots.find(spot => spot.key === selectedSpotKey)
+  const selectedSpotReports = observedMap?.reports.filter(report => report.spot_key === selectedSpotKey) ?? []
+  const mappedReportCount = (observedMap?.spots ?? []).reduce((sum, spot) => sum + spot.report_count, 0)
   const displayCount = (value: number | null | undefined, suffix = '') => value == null ? tr('Tidak tersedia', 'Unavailable') : `${value}${suffix}`
   const trendPeak = Math.max(1, ...(analytics?.trends ?? []).slice(-30).flatMap(day => [day.reported, day.resolved]))
-  const mapRows = (layer === 'observed' ? (analytics?.observed_heatmap ?? []).map(cell => ({ key: cell.cell_key, count: cell.count }))
+  const mapRows = (layer === 'observed' ? (observedMap?.spots ?? []).map(spot => ({ key: spot.key, count: spot.report_count }))
     : (forecastPeriod?.cells ?? []).map(cell => ({ key: cell.cell_key, count: cell.predicted_count })))
-    .sort((a, b) => b.count - a.count).slice(0, 20)
+    .sort((a, b) => b.count - a.count)
 
   return (
     <>
@@ -151,7 +169,7 @@ export function AdminDashboardPage() {
           <label>{tr('Sumber data', 'Data source')}<select value={provenance} onChange={event => { setProvenance(event.target.value as AnalyticsFilters['provenance']); setArea(''); setLayer('observed') }}>
             <option value="production">{tr('Aduan sebenar yang diperhatikan', 'Observed production reports')}</option><option value="legacy_unknown">{tr('Rekod lama, sumber tidak diketahui', 'Legacy, provenance unknown')}</option><option value="demo">{tr('Aduan demonstrasi', 'Demonstration reports')}</option>
           </select></label>
-          <label>{tr('Kawasan pemerhatian 1 km', 'Observed 1 km area')}<select value={area} onChange={event => { setArea(event.target.value); setSelectedCellKey('') }}><option value="">{tr('Semua kawasan', 'All areas')}</option>
+          <label>{tr('Kawasan pemerhatian 1 km', 'Observed 1 km area')}<select value={area} onChange={event => { setArea(event.target.value); setSelectedSpotKey('') }}><option value="">{tr('Semua kawasan', 'All areas')}</option>
             {areaOptions.map(key => <option key={key} value={key}>{key}</option>)}</select></label>
         </div>
         <p>{tr('Penapis ini digunakan untuk analitik, peta pemerhatian dan eksport. Kategori dan status turut menapis senarai semakan di bawah.', 'These filters apply to analytics, the observed map, and exports. Category and status also filter the review list below.')}</p>
@@ -223,26 +241,32 @@ export function AdminDashboardPage() {
 
       <section className="admin-panel analytics-panel"><header className="admin-panel__heading"><div><h2>{tr('Peta kepadatan aduan sisa', 'Waste density map')}</h2>
         <p>{layer === 'observed' ? tr('Bilangan aduan yang diperhatikan', 'Observed report counts') : tr('Bilangan aduan yang diramal oleh model', 'Modeled report counts')} · {provenance === 'production' ? tr('sebenar', 'production') : provenance === 'demo' ? tr('demonstrasi', 'demonstration') : tr('rekod lama', 'legacy')}</p></div>
-        <div className="analytics-actions"><button type="button" className="button button--secondary" onClick={() => { setLayer('observed'); setSelectedCellKey('') }}>{tr('Pemerhatian', 'Observed')}</button>
-          <button type="button" className="button button--secondary" disabled={provenance === 'legacy_unknown'} onClick={() => { setLayer('forecast'); setSelectedCellKey('') }}>{tr('Ramalan', 'Forecast')}</button></div></header>
+        <div className="analytics-actions"><button type="button" className="button button--secondary" onClick={() => { setLayer('observed'); setSelectedSpotKey('') }}>{tr('Pemerhatian', 'Observed')}</button>
+          <button type="button" className="button button--secondary" disabled={provenance === 'legacy_unknown'} onClick={() => { setLayer('forecast'); setSelectedSpotKey('') }}>{tr('Ramalan', 'Forecast')}</button></div></header>
         {layer === 'forecast' && <><p>{tr('Ramalan menggunakan petak 0.05° yang lebih besar dan dilatih menggunakan semua kategori aduan. Penapis kategori, status, tarikh penghantaran dan kawasan pemerhatian 1 km tidak digunakan pada lapisan ini.', 'Forecasts use coarser 0.05° cells and are trained on all report categories; category, status, submission date and observed 1 km area filters do not apply to this layer.')}</p>
           {provenance === 'demo' && <p>{tr('Ramalan sintetik menggunakan set data demonstrasi tersendiri yang boleh dihasilkan semula; ia tidak berasal daripada aduan demonstrasi yang diperhatikan pada halaman ini.', 'The synthetic forecast uses its own reproducible demonstration dataset; it is not derived from the observed demonstration reports on this page.')}</p>}
           {forecast?.status === 'available' ? <label>{tr('Minggu ramalan', 'Forecast week')} <select value={periodIndex} onChange={event => setPeriodIndex(Number(event.target.value))}>
             {forecast.periods.map((period, index) => <option key={period.start} value={index}>{period.start.slice(0, 10)} {tr('hingga', 'to')} {period.end.slice(0, 10)}</option>)}</select></label>
             : <p role="status">{forecast?.status === 'insufficient_data' ? tr('Ramalan tidak tersedia: sejarah latihan tidak mencukupi.', 'Forecast unavailable: insufficient training history.') : forecast?.reason ?? tr('Tiada ramalan tersedia.', 'No forecast is available.')}</p>}</>}
-        <GoogleMap location={null} heatPoints={heatPoints} heatTone={layer === 'observed' ? provenance === 'demo' ? 'demo' : 'observed' : provenance === 'demo' ? 'forecastDemo' : 'forecast'}
-          onHeatCellSelect={layer === 'observed' ? setSelectedCellKey : undefined} showHeatControls
-          ariaLabel={layer === 'observed' ? tr('Peta kepadatan aduan yang diperhatikan', 'Observed report density map') : tr('Peta bilangan aduan yang diramal', 'Forecast report counts map')} />
+        {layer === 'observed'
+          ? <Suspense fallback={<p role="status">{tr('Memuatkan peta kepadatan...', 'Loading density map...')}</p>}>
+              <AdminDensityMap spots={observedMap?.spots ?? EMPTY_SPOTS} reports={observedMap?.reports ?? EMPTY_REPORT_POINTS}
+                focusKey={selectedSpotKey} focusRequest={spotFocusRequest} onReportSelect={id => navigate(`/admin/reports/${id}`)}
+                ariaLabel={tr('Peta kepadatan aduan yang diperhatikan', 'Observed report density map')} />
+            </Suspense>
+          : <GoogleMap location={null} heatPoints={forecastPoints} heatTone={provenance === 'demo' ? 'forecastDemo' : 'forecast'}
+              showHeatControls ariaLabel={tr('Peta bilangan aduan yang diramal', 'Forecast report counts map')} />}
         {layer === 'observed' ? <>
-          <p>{tr(`${mappedReportCount} aduan dalam ${(analytics?.observed_heatmap ?? []).length} kawasan pada peta. Setiap petak berlorek 1 km menunjukkan bilangan aduan yang sepadan dengan penapis. Warna menunjukkan bilangan aduan, bukan ukuran risiko atau keterukan. Petak demonstrasi mempunyai garis luar ungu. Lokasi tepat dan maklumat pelapor disembunyikan. ${metrics?.missing_coordinates ?? 0} aduan terpilih tiada koordinat peta yang boleh digunakan.`, `${mappedReportCount} reports in ${(analytics?.observed_heatmap ?? []).length} mapped areas. Each shaded 1 km cell counts submitted reports in the selected filters. Colors represent report counts, not measured risk or severity. Demonstration cells have purple outlines. Exact report locations and reporter details are hidden. ${metrics?.missing_coordinates ?? 0} selected reports have no usable map coordinates.`)}</p>
-          <div className="density-legend" aria-label={tr('Petunjuk bilangan aduan yang diperhatikan', 'Observed report count legend')}>{OBSERVED_DENSITY_BANDS.map(band =>
-            <span key={band.min}><i style={{ backgroundColor: band.color }} />{language === 'ms' ? band.label.replace('reports', 'aduan').replace('report', 'aduan') : band.label}</span>)}</div>
-          {selectedCell && <p role="status">{tr('Kawasan dipilih', 'Selected area')} {selectedCell.cell_key}: {selectedCell.count} {tr('aduan mengikut penapis semasa', 'reports in the selected filters')}.</p>}
-          {!analytics?.observed_heatmap.length && <p>{tr('Tiada aduan dengan koordinat yang boleh digunakan sepadan dengan penapis ini.', 'No reports with usable coordinates match the selected filters.')}</p>}
+          {observedMapLoading && <p role="status">{tr('Memuatkan lokasi aduan...', 'Loading report locations...')}</p>}
+          {observedMap && <p>{tr(`${mappedReportCount} aduan dalam ${observedMap.spots.length} lokasi berhampiran. Laporan berulang pada koordinat yang sama selepas pembundaran 4 tempat perpuluhan menambah keamatan peta. Warna lebih panas menunjukkan lebih banyak aduan, bukan ukuran risiko. Zum dekat untuk membuka aduan individu. ${observedMap.missing_coordinates} aduan terpilih tiada koordinat yang boleh digunakan.`, `${mappedReportCount} reports across ${observedMap.spots.length} nearby locations. Reports at the same coordinates after rounding to 4 decimal places add to map intensity. Hotter colors indicate more reports, not measured risk. Zoom in to open individual reports. ${observedMap.missing_coordinates} selected reports have no usable coordinates.`)}</p>}
+          {observedMapError && <div role="alert">{observedMapError} <button type="button" onClick={() => setMapRetry(value => value + 1)}>{tr('Cuba lagi', 'Try again')}</button></div>}
+          {selectedSpot && <div className="density-spot-details"><strong>{tr('Lokasi dipilih', 'Selected location')}: {selectedSpot.report_count} {tr('aduan', 'reports')}</strong>
+            <ul>{selectedSpotReports.map(report => <li key={report.id}><Link to={`/admin/reports/${report.id}`}>{report.reference}</Link> · {reportStatusLabel(report.status, language)}</li>)}</ul></div>}
+          {!observedMapError && observedMap && !observedMap.spots.length && <p>{tr('Tiada aduan dengan koordinat yang boleh digunakan sepadan dengan penapis ini.', 'No reports with usable coordinates match the selected filters.')}</p>}
         </> : <p>{tr('Petak ramalan berlorek 0.05° menunjukkan bilangan aduan yang diramal, bukan aduan yang diperhatikan atau isipadu fizikal sisa. Warna lebih gelap menunjukkan bilangan ramalan lebih tinggi.', 'Shaded 0.05° forecast cells show predicted report counts, not observed reports or physical waste volume. Darker cells have higher predicted counts.')}</p>}
         <div className="report-table-wrap"><AppDataTable key={layer} data={mapRows} className="report-table" options={{ pageLength: 10 }}>
-          <Column title={tr('Kawasan grid', 'Grid area')} data="key">{(key: string) => layer === 'observed'
-            ? <button type="button" className="density-area-button" onClick={() => setSelectedCellKey(key)}>{key}</button>
+          <Column title={layer === 'observed' ? tr('Lokasi berhampiran', 'Nearby location') : tr('Kawasan grid', 'Grid area')} data="key">{(key: string) => layer === 'observed'
+            ? <button type="button" className="density-area-button" onClick={() => { setSelectedSpotKey(key); setSpotFocusRequest(value => value + 1) }}>{key}</button>
             : <span>{key}</span>}</Column>
           <Column title={layer === 'observed' ? tr('Aduan diperhatikan', 'Observed reports') : tr('Aduan diramal', 'Predicted reports')} data="count" />
         </AppDataTable></div>

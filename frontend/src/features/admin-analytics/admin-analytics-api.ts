@@ -7,6 +7,10 @@ export type AnalyticsFilters = {
 export type DensityCell = { cell_key: string; center_latitude: number; center_longitude: number;
   south: number; north: number; west: number; east: number; count: number }
 export type ForecastCell = { cell_key: string; center_latitude: number; center_longitude: number; predicted_count: number }
+export type ObservedSpot = { key: string; lat: number; lng: number; report_count: number; weight: number }
+export type ObservedReportPoint = { id: string; reference: string; lat: number; lng: number;
+  spot_key: string; category: string; status: string }
+export type ObservedMap = { spots: ObservedSpot[]; reports: ObservedReportPoint[]; missing_coordinates: number }
 export type Analytics = {
   filters: Record<string, string | null>; generated_at: string
   metrics: {
@@ -38,6 +42,14 @@ export async function fetchAnalytics(filters: AnalyticsFilters, signal?: AbortSi
   const response = await authenticatedFetch(`/api/admin/analytics?${analyticsQuery(filters)}`, { signal })
   if (!response.ok) throw new Error('Administrative analytics could not be loaded.')
   return response.json() as Promise<Analytics>
+}
+
+export async function fetchObservedMap(filters: AnalyticsFilters, signal?: AbortSignal): Promise<ObservedMap> {
+  const response = await authenticatedFetch(`/api/admin/analytics/map?${analyticsQuery(filters)}`, { signal })
+  if (response.status === 404) throw new Error('The running backend does not have the observed map route. Rebuild and restart the API container.')
+  if (response.status === 403) throw new Error('Administrator access is required to view report locations.')
+  if (!response.ok) throw new Error(`Observed report map is unavailable (HTTP ${response.status}). Try again.`)
+  return response.json() as Promise<ObservedMap>
 }
 
 export async function fetchForecast(provenance: 'production' | 'synthetic_demo', signal?: AbortSignal): Promise<Forecast> {

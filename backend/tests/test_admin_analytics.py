@@ -12,7 +12,7 @@ from pypdf import PdfReader
 from app.core.auth import require_admin_user, require_authenticated_user
 from app.main import app
 from app.repositories import reports, staff
-from app.services.admin_analytics import Filters, csv_export, snapshot
+from app.services.admin_analytics import Filters, csv_export, map_snapshot, snapshot
 from app.services.analytics_pdf import render_pdf
 from app.services.observed_grid import observed_cell
 
@@ -111,6 +111,36 @@ def test_observed_kilometre_cells_keep_counts_and_boundaries(analytics_db):
         observed_cell(float("nan"), 101.5)
 
 
+def test_observed_map_stacks_nearby_reports_and_retains_filtered_drilldown(analytics_db):
+    with reports._connect() as db:
+        for report_id, lat, lon, category, status in (
+            ("near-a", 3.07121, 101.51234, "Recyclable Waste", "submitted"),
+            ("near-b", 3.07122, 101.51231, "Recyclable Waste", "submitted"),
+            ("same-spot", 3.07121, 101.51234, "Recyclable Waste", "submitted"),
+            ("next-spot", 3.07126, 101.51231, "Hazardous Waste", "resolved"),
+            ("bad-coordinate", 95.0, 101.51231, "Recyclable Waste", "submitted"),
+        ):
+            db.execute("""INSERT INTO reports
+                (id,reference,reporter_role,title,summary,category,location,status,latitude,longitude,
+                 data_origin,created_at,updated_at)
+                VALUES (?,?,'user','Waste','Waste',?,'Private address',?,?,?,'production',
+                        '2026-10-10T00:00:00+00:00','2026-10-10T00:00:00+00:00')""",
+                (report_id, report_id, category, status, lat, lon))
+    result = map_snapshot(Filters(category="Recyclable Waste", status="submitted"))
+    stacked = next(spot for spot in result["spots"] if spot["key"] == "3.0712:101.5123")
+    assert stacked["report_count"] == stacked["weight"] == 3
+    assert {row["id"] for row in result["reports"]} == {"near-a", "near-b", "same-spot"}
+    assert result["missing_coordinates"] == 1
+    assert "Private address" not in str(result)
+    assert any(spot["key"] == "3.0713:101.5123" for spot in map_snapshot(Filters())["spots"])
+    area = observed_cell(3.07121, 101.51234)[0]
+    assert sum(spot["report_count"] for spot in map_snapshot(Filters(area=area))["spots"]) == next(
+        cell["count"] for cell in snapshot(Filters(area=area))["observed_heatmap"])
+    assert not map_snapshot(Filters(start=date(2026, 11, 1)))["spots"]
+    hazardous = map_snapshot(Filters(category="Hazardous Waste"))
+    assert [row["id"] for row in hazardous["reports"]] == ["next-spot"]
+
+
 def test_reassigned_task_without_final_proof_is_not_completed(analytics_db):
     with reports._connect() as db:
         db.execute("""INSERT INTO report_assignments
@@ -130,17 +160,22 @@ def test_pdf_content_and_authorization(analytics_db):
     client = TestClient(app)
     try:
         assert client.get("/api/admin/analytics").status_code == 401
+        assert client.get("/api/admin/analytics/map").status_code == 401
         assert client.get("/api/admin/analytics/export.csv").status_code == 401
         assert client.get("/api/admin/analytics/export.pdf").status_code == 401
         app.dependency_overrides[require_authenticated_user] = lambda: {"id": "citizen", "role": "user"}
         try:
             assert client.get("/api/admin/analytics").status_code == 403
+            assert client.get("/api/admin/analytics/map").status_code == 403
             assert client.get("/api/admin/analytics/export.csv").status_code == 403
         finally:
             app.dependency_overrides.clear()
         app.dependency_overrides[require_admin_user] = lambda: {"id": "admin", "role": "admin"}
         try:
             assert client.get("/api/admin/analytics").json()["metrics"]["total_submitted"] == 4
+            map_response = client.get("/api/admin/analytics/map")
+            assert map_response.headers["cache-control"] == "private, no-store"
+            assert sum(spot["report_count"] for spot in map_response.json()["spots"]) == 3
             assert client.get("/api/admin/analytics?start=2026-10-05&end=2026-10-01").status_code == 422
             csv_response = client.get("/api/admin/analytics/export.csv?category=Plastic")
             assert csv_response.status_code == 200 and len(list(csv.reader(io.StringIO(csv_response.text.lstrip("\ufeff"))))) == 3

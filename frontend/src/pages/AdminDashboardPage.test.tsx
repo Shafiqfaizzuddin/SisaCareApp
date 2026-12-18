@@ -6,10 +6,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AdminDashboardPage } from './AdminDashboardPage'
 import { AdminLayout } from '../layouts/AdminLayout'
 
-const mocks = vi.hoisted(() => ({ fetchPersistedReports: vi.fn(), fetchAnalytics: vi.fn(), fetchForecast: vi.fn(), downloadAnalytics: vi.fn() }))
+const mocks = vi.hoisted(() => ({ fetchPersistedReports: vi.fn(), fetchAnalytics: vi.fn(), fetchObservedMap: vi.fn(), fetchForecast: vi.fn(), downloadAnalytics: vi.fn() }))
 vi.mock('../features/admin-reports/admin-reports-api', () => ({ fetchPersistedReports: mocks.fetchPersistedReports }))
-vi.mock('../features/admin-analytics/admin-analytics-api', () => ({ fetchAnalytics: mocks.fetchAnalytics,
+vi.mock('../features/admin-analytics/admin-analytics-api', () => ({ fetchAnalytics: mocks.fetchAnalytics, fetchObservedMap: mocks.fetchObservedMap,
   fetchForecast: mocks.fetchForecast, downloadAnalytics: mocks.downloadAnalytics }))
+vi.mock('../components/admin/AdminDensityMap', () => ({ AdminDensityMap: ({ ariaLabel }: { ariaLabel: string }) => <div aria-label={ariaLabel} /> }))
 vi.mock('../components/location/GoogleMap', () => ({
   GoogleMap: ({ ariaLabel }: { ariaLabel: string }) => <div aria-label={ariaLabel} />,
   OBSERVED_DENSITY_BANDS: [
@@ -38,6 +39,9 @@ beforeEach(() => {
       south: 3.07, north: 3.08, west: 101.52, east: 101.53, count: 3 }] })
   mocks.fetchForecast.mockReset().mockResolvedValue({ status: 'available', model_version: 'weekly-grid-005-v1',
     periods: [{ start: '2026-11-02', end: '2026-11-09', cells: [{ cell_key: 'g005:61:2030', center_latitude: 3.075, center_longitude: 101.525, predicted_count: 2 }] }] })
+  mocks.fetchObservedMap.mockReset().mockResolvedValue({ spots: [{ key: '3.0750:101.5250', lat: 3.075, lng: 101.525,
+    report_count: 3, weight: 3 }], reports: [{ id: 'haz-1', reference: 'SCA-HAZ-1', lat: 3.075, lng: 101.525,
+    spot_key: '3.0750:101.5250', category: 'Hazardous Waste', status: 'submitted' }], missing_coordinates: 1 })
   mocks.downloadAnalytics.mockReset().mockResolvedValue(undefined)
   mocks.fetchPersistedReports.mockReset().mockResolvedValue([{
   id: 'haz-1', reference: 'SCA-HAZ-1', category: 'Hazardous Waste', location: 'Campus Gate',
@@ -60,11 +64,12 @@ it('shows backend metrics, filters exports, and keeps forecast separate from obs
   render(<MemoryRouter><AdminDashboardPage /></MemoryRouter>)
   await waitFor(() => expect(screen.getByText('75%')).toBeTruthy())
   expect(screen.getByLabelText('Observed report density map')).toBeTruthy()
-  expect(screen.getByLabelText('Observed report count legend')).toBeTruthy()
-  await userEvent.click(await screen.findByRole('button', { name: 'g1km:11299:342' }))
-  expect(screen.getByText(/Selected area .*3 reports/)).toBeTruthy()
+  await userEvent.click(await screen.findByRole('button', { name: '3.0750:101.5250' }))
+  expect(screen.getByText(/Selected location: 3 reports/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'SCA-HAZ-1' }).getAttribute('href')).toBe('/admin/reports/haz-1')
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Filter by category' }), 'Hazardous Waste')
   await waitFor(() => expect(mocks.fetchAnalytics).toHaveBeenLastCalledWith(expect.objectContaining({ category: 'Hazardous Waste' }), expect.anything()))
+  await waitFor(() => expect(mocks.fetchObservedMap).toHaveBeenLastCalledWith(expect.objectContaining({ category: 'Hazardous Waste' }), expect.anything()))
   await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }))
   expect(mocks.downloadAnalytics).toHaveBeenCalledWith('csv', expect.objectContaining({ category: 'Hazardous Waste' }))
   await userEvent.click(screen.getByRole('button', { name: 'Forecast' }))

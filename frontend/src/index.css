@@ -4932,6 +4932,9 @@ a:focus-visible {
 .density-legend i { display: inline-block; width: 1rem; height: 1rem; border: 1px solid var(--line); border-radius: .2rem; }
 .density-area-button { border: 0; padding: 0; background: none; color: var(--green-dark); text-decoration: underline; cursor: pointer; font: inherit; }
 .density-area-button:focus-visible { outline: 2px solid var(--green-dark); outline-offset: 3px; }
+.density-spot-details { margin: 1rem 0; padding: .85rem 1rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--surface); }
+.density-spot-details ul { margin: .5rem 0 0; padding-left: 1.25rem; display: flex; flex-wrap: wrap; gap: .35rem 1.5rem; }
+.density-spot-details li { overflow-wrap: anywhere; }
 @media (max-width: 600px) {
   .heat-map-controls .button { flex: 1 1 auto; }
   .admin-staff-page > .admin-panel, .analytics-panel, .analytics-grid > .admin-panel { padding: 16px; }

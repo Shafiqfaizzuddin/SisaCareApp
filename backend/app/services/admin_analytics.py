@@ -61,12 +61,7 @@ def _rows(db, table: str, columns: str) -> list[dict]:
         raise
 
 
-def snapshot(filters: Filters) -> dict:
-    with closing(reports._connect()) as db:
-        raw = _rows(db, "reports", "id,reference,category,status,latitude,longitude,created_at,data_origin")
-        events = _rows(db, "report_status_events", "report_id,previous_status,new_status,created_at")
-        assignments = _rows(db, "report_assignments", "id,report_id,assignee_id,assigned_at,ended_at")
-        proofs = _rows(db, "cleanup_proofs", "assignment_id")
+def _selected_reports(raw: list[dict], filters: Filters) -> tuple[list[dict], int]:
     selected = []
     invalid_dates = 0
     for row in raw:
@@ -82,6 +77,43 @@ def snapshot(filters: Filters) -> dict:
         area = _area(row)
         if filters.area and (area is None or area[0] != filters.area): continue
         selected.append({**row, "submitted": submitted, "area": area})
+    return selected, invalid_dates
+
+
+def map_snapshot(filters: Filters) -> dict:
+    """Admin-only, filtered report locations for fine-grained observed density."""
+    with closing(reports._connect()) as db:
+        raw = _rows(db, "reports", "id,reference,category,status,latitude,longitude,created_at,data_origin")
+    selected, _ = _selected_reports(raw, filters)
+    spots: dict[tuple[float, float], dict] = {}
+    report_points = []
+    for row in selected:
+        if row["area"] is None:
+            continue
+        lat = round(float(row["latitude"]), 4)
+        lng = round(float(row["longitude"]), 4)
+        if lat == 0: lat = 0.0
+        if lng == 0: lng = 0.0
+        key = f"{lat:.4f}:{lng:.4f}"
+        spot = spots.setdefault((lat, lng), {"key": key, "lat": lat, "lng": lng,
+                                             "report_count": 0, "weight": 0})
+        spot["report_count"] += 1
+        spot["weight"] += 1
+        report_points.append({"id": row["id"], "reference": row["reference"],
+                              "lat": float(row["latitude"]), "lng": float(row["longitude"]),
+                              "spot_key": key, "category": row["category"], "status": row["status"]})
+    return {"spots": [spots[key] for key in sorted(spots)],
+            "reports": sorted(report_points, key=lambda row: (row["spot_key"], row["reference"], row["id"])),
+            "missing_coordinates": sum(row["area"] is None for row in selected)}
+
+
+def snapshot(filters: Filters) -> dict:
+    with closing(reports._connect()) as db:
+        raw = _rows(db, "reports", "id,reference,category,status,latitude,longitude,created_at,data_origin")
+        events = _rows(db, "report_status_events", "report_id,previous_status,new_status,created_at")
+        assignments = _rows(db, "report_assignments", "id,report_id,assignee_id,assigned_at,ended_at")
+        proofs = _rows(db, "cleanup_proofs", "assignment_id")
+    selected, invalid_dates = _selected_reports(raw, filters)
     ids = {row["id"] for row in selected}
     resolved_events = defaultdict(list)
     for event in events:

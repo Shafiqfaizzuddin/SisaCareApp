@@ -9,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
 from app.core.auth import AuthenticatedUser, require_admin_user
-from app.services.admin_analytics import Filters, csv_export, snapshot
+from app.services.admin_analytics import Filters, csv_export, map_snapshot, snapshot
 from app.services.analytics_pdf import render_pdf
 
 router = APIRouter()
@@ -36,6 +36,13 @@ FiltersParam = Annotated[Filters, Depends(requested_filters)]
 async def analytics(_admin: Admin, filters: FiltersParam) -> dict:
     result = await run_in_threadpool(snapshot, filters)
     result.pop("reports")
+    return result
+
+
+@router.get("/map")
+async def observed_map(_admin: Admin, filters: FiltersParam, response: Response) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
+    result = await run_in_threadpool(map_snapshot, filters)
     return result
 
 
